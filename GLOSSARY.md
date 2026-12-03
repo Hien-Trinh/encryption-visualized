@@ -1,0 +1,21 @@
+# Encryption Visualized
+
+An animated, step-by-step explainer of how cryptography works, for developers who can code but have never studied it.
+
+## Language
+
+**Primitive**:
+A single cryptographic algorithm with one job, such as AES, RSA, Diffie-Hellman or SHA-256.
+_Avoid_: Encryption method, algorithm, cipher (a cipher is one kind of primitive)
+
+**Protocol**:
+A real-world exchange between actors that combines several primitives to reach a goal, such as the TLS 1.3 handshake behind HTTPS.
+_Avoid_: Encryption method, real-world example
+
+**High level**:
+The view of a topic as a plain-language outline of steps and actors, with no values shown.
+_Avoid_: Overview, simple mode
+
+**Low level**:
+The view of a topic that shows real values: computed values at each step for a primitive, wire-level bytes for a protocol.
+_Avoid_: Detail mode, advanced mode
