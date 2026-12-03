@@ -1,0 +1,159 @@
+<!doctype html>
+<!--
+PROTOTYPE - throwaway. Not app code.
+Question (ticket "Screen layout"): which panes exist, where the High level / Low level
+switch sits, and where user input (plaintext, key) goes.
+Three structurally different variants of the main screen, switchable via ?variant=A|B|C,
+the floating bar, or the left/right arrow keys. Steps and byte values are placeholders.
+-->
+<html lang="en">
+<meta charset="utf-8">
+<title>PROTOTYPE: screen layout</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.4 system-ui, sans-serif; color: #222; background: #f4f4f1; }
+  #app { height: 100%; padding: 10px 10px 64px; }
+  .pane { background: #fff; border: 1px solid #c9c9c2; border-radius: 6px; padding: 10px; overflow: auto; min-height: 0; }
+  .tag { font-size: 11px; color: #777; margin-bottom: 6px; }
+  h2 { font-size: 16px; margin: 0 0 6px; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid #999; background: #fff; border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  button.on { background: #222; color: #fff; border-color: #222; }
+  .seg button { border-radius: 0; margin-left: -1px; }
+  .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+  .seg button:last-child { border-radius: 0 4px 4px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .spread { justify-content: space-between; }
+  .list button { display: block; width: 100%; text-align: left; margin-bottom: 4px; }
+  label { font-size: 12px; color: #555; display: block; }
+  input[type=text] { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; padding: 4px; border: 1px solid #999; border-radius: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 44px); gap: 4px; }
+  .grid span { font-family: ui-monospace, monospace; text-align: center; padding: 10px 0; border: 1px solid #c9c9c2; border-radius: 4px; }
+  .grid span.chg { background: #ffe9a8; border-color: #c79a00; }
+  .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: 100%; min-height: 160px; text-align: center; }
+  .flow { display: flex; gap: 10px; align-items: center; }
+  .flow div { border: 1px solid #999; border-radius: 6px; padding: 10px 14px; }
+  .flow div.cur { background: #222; color: #fff; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #e3e3dd; }
+  tr.cur td { background: #ffe9a8; }
+  tr[data-act] { cursor: pointer; }
+
+  /* A: reference three panes + step table */
+  .A { display: grid; height: 100%; gap: 10px; grid-template: "t c o" 1fr "t s s" 230px / 170px 1fr 290px; }
+  /* B: steps rail + big canvas, input strip on top */
+  .B { display: grid; height: 100%; gap: 10px; grid-template: "nav nav" auto "in in" auto "rail c" 1fr "rail cap" auto / 250px 1fr; }
+  /* C: both levels side by side, timeline at the bottom */
+  .C { display: grid; height: 100%; gap: 10px; grid-template: "head head" auto "hi lo" 1fr "time time" auto / 1fr 1fr; }
+  .dots { display: flex; gap: 6px; flex: 1; }
+  .dots button { flex: 1; font-size: 12px; padding: 6px 4px; }
+
+  #switcher { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #c2185b; color: #fff; border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 2px 8px #0005; z-index: 9; }
+  #switcher button { background: transparent; color: #fff; border-color: #fff8; border-radius: 999px; }
+</style>
+<div id="app"></div>
+<div id="switcher">
+  <button data-act="var:-1" aria-label="Previous variant">&larr;</button>
+  <span id="vlabel"></span>
+  <button data-act="var:1" aria-label="Next variant">&rarr;</button>
+</div>
+<script>
+const TOPICS = ['AES', 'RSA', 'Diffie-Hellman', 'SHA-256', 'HTTPS'];
+// Placeholder steps: the real outline is a later ticket.
+const STEPS = [
+  ['Load the block', 'The 16 plaintext bytes are laid out as a 4x4 grid called the state.'],
+  ['Add round key', 'Each byte is combined (XOR) with one byte of the key.'],
+  ['SubBytes', 'Each byte is swapped for another using a fixed lookup table.'],
+  ['ShiftRows', 'The rows of the grid rotate left by 0, 1, 2 and 3 places.'],
+  ['MixColumns', 'Each column is mixed so that one byte affects four.'],
+  ['Add round key', 'The round key is combined in. Nine more rounds follow.'],
+];
+const NAMES = { A: 'Reference: three panes + step table', B: 'Steps rail + big canvas', C: 'Both levels side by side' };
+const BASE = [0x32,0x43,0xf6,0xa8,0x88,0x5a,0x30,0x8d,0x31,0x31,0x98,0xa2,0xe0,0x37,0x07,0x34];
+const bytes = i => BASE.map((b, k) => (b ^ (i * 37 + k * i * 11)) & 255); // placeholder values, not AES
+
+const qs = new URLSearchParams(location.search);
+const st = { v: NAMES[qs.get('variant')] ? qs.get('variant') : 'A', topic: 0, i: 0, level: 'high', timer: null };
+
+const on = c => c ? ' class="on"' : '';
+const levelSwitch = () => `<span class="seg">
+  <button data-act="level:high"${on(st.level === 'high')}>High level</button><button data-act="level:low"${on(st.level === 'low')}>Low level</button></span>`;
+const transport = () => `<span class="row">
+  <button data-act="play">${st.timer ? 'Pause' : 'Play'}</button>
+  <button data-act="step:${st.i - 1}">Back</button><button data-act="step:${st.i + 1}">Step</button>
+  <button data-act="step:0">Reset</button><span>${st.i + 1} / ${STEPS.length}</span></span>`;
+const inputs = inline => `<div class="${inline ? 'row' : ''}">
+  <div style="flex:1;min-width:220px"><label>Plaintext (hex, 16 bytes)</label><input type="text" value="3243f6a8885a308d313198a2e0370734"></div>
+  <div style="flex:1;min-width:220px"><label>Key (hex, 16 bytes)</label><input type="text" value="2b7e151628aed2a6abf7158809cf4f3c"></div></div>`;
+const grid = () => { const p = bytes(Math.max(st.i - 1, 0)); return `<div class="grid">${bytes(st.i).map((b, k) =>
+  `<span${st.i && b !== p[k] ? ' class="chg"' : ''}>${b.toString(16).padStart(2, '0')}</span>`).join('')}</div>`; };
+const high = () => `<div class="stage"><div class="flow"><div>State in</div><span>&rarr;</span><div class="cur">${STEPS[st.i][0]}</div><span>&rarr;</span><div>State out</div></div><div>${STEPS[st.i][1]}</div></div>`;
+const low = () => `<div class="stage">${grid()}<div class="tag">Placeholder values. Yellow = changed in this step.</div></div>`;
+const canvas = () => st.level === 'high' ? high() : low();
+const topics = () => TOPICS.map((t, k) => `<button data-act="topic:${k}"${on(k === st.topic)}>${t}</button>`).join('');
+const overview = () => `<h2>${TOPICS[st.topic]}</h2><p>One-paragraph overview of the topic: what it is for, block and key size, where it is used.</p>`;
+
+const VARIANTS = {
+  A: () => `<div class="A">
+    <aside class="pane list" style="grid-area:t"><div class="tag">Topic list</div>${topics()}</aside>
+    <main class="pane" style="grid-area:c"><div class="row spread"><div class="tag">Canvas</div>${levelSwitch()}</div>${canvas()}</main>
+    <aside class="pane" style="grid-area:o"><div class="tag">Overview pane</div>${overview()}<div class="tag">Input</div>${inputs()}</aside>
+    <section class="pane" style="grid-area:s"><div class="row spread"><div class="tag">Step table</div>${transport()}</div>
+      <table><tr><th>No.</th><th>Step</th><th>What happens</th></tr>${STEPS.map((s, k) =>
+        `<tr data-act="step:${k}"${k === st.i ? ' class="cur"' : ''}><td>${k + 1}</td><td>${s[0]}</td><td>${s[1]}</td></tr>`).join('')}</table></section>
+  </div>`,
+  B: () => `<div class="B">
+    <nav class="pane row spread" style="grid-area:nav"><span class="row seg">${topics()}</span>${levelSwitch()}</nav>
+    <section class="pane" style="grid-area:in"><div class="tag">Input strip</div>${inputs(true)}</section>
+    <aside class="pane list" style="grid-area:rail"><div class="tag">Steps rail (replaces the step table)</div>${STEPS.map((s, k) =>
+      `<button data-act="step:${k}"${on(k === st.i)}>${k + 1}. ${s[0]}</button>`).join('')}
+      <details><summary>About ${TOPICS[st.topic]}</summary>${overview()}</details></aside>
+    <main class="pane" style="grid-area:c"><div class="tag">Canvas</div>${canvas()}</main>
+    <section class="pane row spread" style="grid-area:cap"><div><b>${STEPS[st.i][0]}.</b> ${STEPS[st.i][1]}</div>${transport()}</section>
+  </div>`,
+  C: () => `<div class="C">
+    <header class="pane row" style="grid-area:head"><select data-topic>${TOPICS.map((t, k) =>
+      `<option value="${k}"${k === st.topic ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      <div style="flex:1">${inputs(true)}</div><details><summary>About</summary>${overview()}</details></header>
+    <main class="pane" style="grid-area:hi"><div class="tag">High level (always visible, no switch)</div>${high()}</main>
+    <main class="pane" style="grid-area:lo"><div class="tag">Low level (always visible, no switch)</div>${low()}</main>
+    <section class="pane row" style="grid-area:time">${transport()}<span class="dots">${STEPS.map((s, k) =>
+      `<button data-act="step:${k}"${on(k === st.i)}>${s[0]}</button>`).join('')}</span></section>
+  </div>`,
+};
+
+function render() {
+  document.getElementById('app').innerHTML = VARIANTS[st.v]();
+  document.getElementById('vlabel').textContent = `${st.v} (${NAMES[st.v]})`;
+}
+function stop() { clearInterval(st.timer); st.timer = null; }
+function act(a) {
+  const [name, arg] = a.split(':');
+  if (name === 'var') {
+    const keys = Object.keys(NAMES);
+    st.v = keys[(keys.indexOf(st.v) + +arg + keys.length) % keys.length];
+    try { history.replaceState(null, '', '?variant=' + st.v); } catch {} // throws in sandboxed previews
+  }
+  if (name === 'topic') st.topic = +arg;
+  if (name === 'level') st.level = arg;
+  if (name === 'step') { stop(); st.i = Math.min(Math.max(+arg, 0), STEPS.length - 1); }
+  if (name === 'play') {
+    if (st.timer) stop();
+    else {
+      if (st.i === STEPS.length - 1) st.i = 0;
+      st.timer = setInterval(() => { st.i++; if (st.i >= STEPS.length - 1) stop(); render(); }, 1200);
+    }
+  }
+  render();
+}
+document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) act(el.dataset.act); });
+document.addEventListener('change', e => { if (e.target.matches('[data-topic]')) act('topic:' + e.target.value); });
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, textarea, select, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') act('var:-1');
+  if (e.key === 'ArrowRight') act('var:1');
+});
+render();
+</script>
+</html>
