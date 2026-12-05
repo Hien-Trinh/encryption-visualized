@@ -23,3 +23,11 @@ _Avoid_: Detail mode, advanced mode
 **Black box**:
 A part of a protocol shown only by its inputs and outputs, with no low level steps of its own.
 _Avoid_: Skipped step, placeholder
+
+**Step**:
+One stop of playback: one caption plus one visible change on the canvas, after which the animation rests.
+_Avoid_: Frame, stage, slide
+
+**Actor**:
+A named party in a topic who holds values and sends or receives them, such as Alice, Bob, or the eavesdropper Eve.
+_Avoid_: User, participant, node
