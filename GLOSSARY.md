@@ -19,3 +19,7 @@ _Avoid_: Overview, simple mode
 **Low level**:
 The view of a topic that shows real values: computed values at each step for a primitive, wire-level bytes for a protocol.
 _Avoid_: Detail mode, advanced mode
+
+**Black box**:
+A part of a protocol shown only by its inputs and outputs, with no low level steps of its own.
+_Avoid_: Skipped step, placeholder
