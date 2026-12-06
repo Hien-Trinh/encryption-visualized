@@ -1,0 +1,221 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE: AES round at Low level</title>
+<!--
+  PROTOTYPE, throwaway, never merged.
+  Question: how should one AES round look and move at Low level?
+  Three variants on one page, switchable via ?variant=A|B|C|D and the bottom bar.
+  Values are hardcoded from FIPS 197 Appendix B, round 1. No AES runs here.
+  Grey wireframe on purpose: visual identity is a separate decision.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; background: #f4f4f4;
+         display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+  header { display: flex; gap: 16px; padding: 8px 16px; background: #ddd; color: #666; }
+  header b { color: #222; } header span:last-child { margin-left: auto; }
+  main { display: grid; grid-template-columns: 180px 1fr; min-height: 0; }
+  #rail { background: #e9e9e9; padding: 12px; }
+  #rail div { padding: 6px 8px; border-radius: 4px; cursor: pointer; }
+  #rail .on { background: #222; color: #fff; }
+  #canvas { padding: 24px; overflow: auto; display: grid; place-items: center; }
+  footer { background: #fff; border-top: 1px solid #ccc; padding: 10px 16px 64px; display: flex; gap: 12px; align-items: center; }
+  footer p { margin: 0; flex: 1; min-height: 2.8em; } footer button { padding: 4px 12px; }
+  #count { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+  .mono, .cell, .big, .bits { font-family: ui-monospace, Menlo, monospace; }
+
+  /* shared grid */
+  .gw { text-align: center; } .gw h4 { margin: 0 0 6px; font-weight: 500; color: #666; }
+  .g { display: grid; grid-template: repeat(4, 44px) / repeat(4, 44px); grid-auto-flow: column; gap: 4px; }
+  .cell { display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; cursor: pointer; }
+  .cell.src { outline: 3px solid #4a7bd0; }
+  .cell.hi { background: #222; color: #fff; animation: pop .4s; }
+  .dim .cell { color: transparent; background: #e4e4e4; }
+  @keyframes pop { from { transform: scale(1.35); background: #e0a400; } }
+  .note { color: #777; max-width: 420px; }
+
+  /* A: one grid, in place */
+  .A { display: flex; gap: 32px; align-items: center; }
+  .A .stage { position: relative; width: 268px; height: 268px; }
+  .A .cell { position: absolute; width: 60px; height: 60px; font-size: 18px; transition: left .6s, top .6s; cursor: default; }
+  .A .cell small { position: absolute; bottom: 2px; font-size: 10px; color: #999; }
+  .A .cell.chg { animation: pop .5s; }
+  .A .key { transition: opacity .5s; } .A .key.off { opacity: 0; }
+
+  /* D: A's grid, explanation beside it, playback controls centred under both */
+  body[data-v="D"] footer > * { visibility: hidden; }
+  .D { display: grid; grid-template-columns: 312px 312px; gap: 24px 32px; align-items: center; }
+  .D .stage, .D .op { width: 312px; height: 312px; } .D .A .cell { width: 72px; height: 72px; }
+  .ctl { grid-column: 1 / -1; display: grid; gap: 10px; justify-items: center; font-variant-numeric: tabular-nums; }
+  .ctl progress { width: 300px; } .ctl div { display: flex; gap: 14px; align-items: center; }
+  .ctl button { padding: 8px 18px; border-radius: 999px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  .ctl button.main { padding: 12px 28px; background: #222; color: #fff; font-size: 16px; }
+
+  /* B: before, operation, after */
+  .B { display: grid; grid-template-columns: 188px 320px 188px; gap: 28px; align-items: start; }
+  .op { height: 400px; overflow: hidden; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 16px; }
+  .op h3 { margin: 0 0 8px; } .big { font-size: 20px; margin: 8px 0; }
+  .bits { white-space: pre; color: #444; } .row { display: flex; gap: 4px; margin: 4px 0; align-items: center; }
+  .row .cell { width: 36px; height: 36px; cursor: default; } .ok { color: #1a7f37; } .bad { color: #c00; }
+
+  /* C: whole round strip plus text */
+  .C { display: grid; gap: 20px; } .strip { display: flex; gap: 10px; align-items: center; }
+  .strip .g { grid-template: repeat(4, 30px) / repeat(4, 30px); gap: 2px; font-size: 11px; }
+  .strip .now h4 { color: #222; font-weight: 700; }
+  .C .text { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 16px; }
+  .C .text h3 { margin: 0 0 6px; } .C .text p { margin: 0 0 8px; }
+
+  /* prototype switcher: not part of the design */
+  #sw { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #111; color: #fff;
+        border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 16px #0006; }
+  #sw button { background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
+</style>
+
+<header><b>AES</b><span>RSA</span><span>Diffie-Hellman</span><span>SHA-256</span><span>HTTPS</span><span>High level | <b>Low level</b></span></header>
+<main><nav id="rail"></nav><section id="canvas"></section></main>
+<footer><p id="cap"></p><button id="back">Back</button><button id="step">Step</button><button id="reset">Reset</button><span id="count"></span></footer>
+<div id="sw"><button id="prev">&larr;</button><span id="vlabel"></span><button id="next">&rarr;</button></div>
+
+<script>
+const hex = s => s.split(' ');
+// State after each stop of round 1, column by column (FIPS 197 Appendix B).
+const S = [
+  '19 3d e3 be a0 f4 e2 2b 9a c6 8d 2a e9 f8 48 08',
+  'd4 27 11 ae e0 bf 98 f1 b8 b4 5d e5 1e 41 52 30',
+  'd4 bf 5d 30 e0 b4 52 ae b8 41 11 f1 1e 27 98 e5',
+  '04 66 81 e5 e0 cb 19 9a 48 f8 d3 7a 28 06 26 4c',
+  'a4 9c 7f f2 68 9f 35 2b 6b 5b ea 43 02 6a 50 49',
+].map(hex);
+const RK = hex('a0 fa fe 17 88 54 2c b1 23 a3 39 39 2a 6c 76 05');
+
+const OPS = [
+  { name: 'Start of round 1', cap: 'The state: 16 bytes in a 4x4 grid, filled column by column.',
+    what: 'AES works on 16 bytes at a time, held in a 4x4 grid called the state.', why: 'Each round runs four operations on this grid. Ten rounds turn plaintext into ciphertext.' },
+  { name: 'SubBytes', cap: 'Every byte is swapped for another using a fixed lookup table, the S-box.',
+    what: 'Each byte is replaced, on its own, by the S-box entry at that byte\'s value. The table is public and never changes.',
+    why: 'This is the only step that is not simple XOR-style maths. Without it, AES could be solved as a set of linear equations.' },
+  { name: 'ShiftRows', cap: 'Row 0 stays. Rows 1, 2 and 3 rotate left by 1, 2 and 3 places.',
+    what: 'No byte changes value. Bytes only move sideways, wrapping round the end of the row.',
+    why: 'It moves the four bytes of each column into four different columns, so the next step mixes them with new neighbours.' },
+  { name: 'MixColumns', cap: 'Each column is multiplied by a fixed matrix, so every output byte depends on all four input bytes.',
+    what: 'Each column of four bytes becomes four new bytes. Each new byte is a mix of all four old ones: some doubled, some tripled, all XORed together.',
+    why: 'Change one input byte and four output bytes change. Over a few rounds, one changed bit spreads to the whole block.' },
+  { name: 'AddRoundKey', cap: 'Every byte is XORed with the matching byte of this round\'s key.',
+    what: 'The state is XORed, byte by byte, with round key 1.',
+    why: 'This is the only step that uses the key. Everything else is public shuffling that makes the key\'s effect hard to undo.' },
+];
+const VARIANTS = { A: 'One grid, bytes change in place', B: 'Before, operation, after', C: 'Whole round strip with text', D: 'A with explanation beside, centred controls' };
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const q = new URLSearchParams(location.search);
+let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
+let s = 0;   // current stop, 0..4
+let f = 0;   // focused byte index (column-major)
+
+// Which bytes of the previous state feed output byte i at stop `step`.
+function sources(step, i) {
+  const r = i % 4, c = i >> 2;
+  if (step === 2) return [((c + r) % 4) * 4 + r];
+  if (step === 3) return [0, 1, 2, 3].map(k => c * 4 + k);
+  return [i];
+}
+
+// TODO(human): multiply byte b by 2 in AES's field GF(2^8). Return a number 0..255.
+function xtime(b) {
+}
+const mul = (coef, b) => { const d = xtime(b); return d === undefined ? undefined : coef === 1 ? b : coef === 2 ? d : d ^ b; };
+const hx = n => n.toString(16).padStart(2, '0');
+const bin = v => parseInt(v, 16).toString(2).padStart(8, '0');
+
+function grid(vals, { label = '', hi = -1, src = new Set(), cls = '' } = {}) {
+  return `<div class="gw ${cls}"><h4>${label}</h4><div class="g">${vals.map((v, i) =>
+    `<div class="cell ${i === hi ? 'hi' : ''} ${src.has(i) ? 'src' : ''}" data-i="${i}">${v}</div>`).join('')}</div></div>`;
+}
+const rowCells = (vals, mark) => `<div class="row">${vals.map((v, k) => `<div class="cell ${k === mark ? 'hi' : ''}">${v}</div>`).join('')}</div>`;
+
+// The arithmetic behind the focused byte at the current stop.
+function detail() {
+  const r = f % 4, c = f >> 2, out = S[s][f];
+  if (s === 1) { const a = S[0][f];
+    return `<div class="big">${a} &rarr; S-box &rarr; ${out}</div><p>Row <b class="mono">${a[0]}</b>, column <b class="mono">${a[1]}</b> of the S-box table holds <b class="mono">${out}</b>.</p>`; }
+  if (s === 2) { const row = k => S[k].filter((_, i) => i % 4 === r);
+    return `<p>Row ${r} rotates left by ${r}.</p>${rowCells(row(1), (c + r) % 4)}${rowCells(row(2), c)}`; }
+  if (s === 3) { const ins = [0, 1, 2, 3].map(k => S[2][c * 4 + k]), coef = ins.map((_, k) => [2, 3, 1, 1][(k - r + 4) % 4]);
+    const prods = ins.map((v, k) => mul(coef[k], parseInt(v, 16)));
+    let lines = `<div class="big">${ins.map((v, k) => `0${coef[k]}&middot;${v}`).join(' &oplus; ')}</div>`;
+    if (prods[0] !== undefined) { const x = prods.reduce((a, b) => a ^ b), ok = hx(x) === out;
+      lines += `<div class="big">= ${prods.map(hx).join(' &oplus; ')}</div><div class="big ${ok ? 'ok' : 'bad'}">= ${hx(x)} ${ok ? '&check;' : '&cross; expected ' + out}</div>`; }
+    else lines += `<div class="big">= ${out}</div>`;
+    return `<p>Column ${c}, output row ${r}:</p>${lines}<p class="note">&middot; and &oplus; are multiply and add in AES's byte field.</p>`; }
+  const a = S[3][f], k = RK[f];
+  return `<div class="big">${a} &oplus; ${k} = ${out}</div><div class="bits">  ${bin(a)}  state\n&oplus; ${bin(k)}  round key\n= ${bin(out)}</div>`;
+}
+
+// --- Variant A: one grid, bytes change in place, almost no text ---
+function initA() {
+  const key = `<div class="key off">${grid(RK, { label: '⊕ Round key 1' })}</div>`;
+  canvas.innerHTML = variant === 'D'
+    ? `<div class="D"><div class="A"><div class="stage"></div></div><div class="op" id="dtext"></div>
+       <div class="ctl"><div><span id="dcount"></span><progress id="dprog" max="${OPS.length - 1}"></progress></div>
+       <div><button data-act="-1">&laquo; Back</button><button data-act="1" class="main">Step &raquo;</button><button data-act="0">Reset</button></div></div></div>`
+    : `<div class="A"><div class="stage"></div>${key}</div>`;
+  const stage = canvas.querySelector('.stage');
+  for (let i = 0; i < 16; i++) stage.insertAdjacentHTML('beforeend', `<div class="cell"><b></b><small></small></div>`);
+}
+function drawA() {
+  canvas.querySelectorAll('.stage .cell').forEach((el, p0) => {
+    const r = p0 % 4, c0 = p0 >> 2, c = s >= 2 ? (c0 - r + 4) % 4 : c0, i = c * 4 + r;
+    const pitch = variant === 'D' ? 80 : 68; el.style.left = c * pitch + 'px'; el.style.top = r * pitch + 'px';
+    const changed = el.firstChild.textContent !== S[s][i];
+    el.firstChild.textContent = S[s][i];
+    el.lastChild.textContent = s === 4 && variant === 'D' ? `${S[3][i]} ⊕ ${RK[i]}` : [1, 3, 4].includes(s) ? 'was ' + S[s - 1][i] : ''; // D has no key grid: each cell shows its own XOR
+    el.classList.remove('chg'); if (changed) { void el.offsetWidth; el.classList.add('chg'); }
+  });
+  canvas.querySelector('.key')?.classList.toggle('off', s !== 4);
+  if (variant !== 'D') return;
+  $('dtext').innerHTML = `<h3>${OPS[s].name}</h3><p>${OPS[s].cap}</p><p class="note">${OPS[s].why}</p>`;
+  $('dcount').textContent = `${s + 1} of ${OPS.length}`; $('dprog').value = s;
+}
+
+// --- Variant B: before grid, operation panel for one byte, after grid ---
+function drawB() {
+  if (s === 0) return canvas.innerHTML = `<div class="B">${grid(S[0], { label: 'State' })}<div class="op"><h3>${OPS[0].name}</h3><p class="note">From the next step on, click any byte in the After grid to see how it was made.</p></div><div></div></div>`;
+  canvas.innerHTML = `<div class="B">${grid(S[s - 1], { label: 'Before', src: new Set(sources(s, f)) })}
+    <div class="op"><h3>${OPS[s].name}</h3>${detail()}${s === 4 ? grid(RK, { label: 'Round key 1', hi: f }) : ''}</div>
+    ${grid(S[s], { label: 'After', hi: f })}</div>`;
+}
+
+// --- Variant C: all five states of the round in a strip, with a full text panel ---
+function drawC() {
+  const src = new Set(s ? sources(s, f) : []);
+  canvas.innerHTML = `<div class="C"><div class="strip">${S.map((st, k) =>
+    grid(st, { label: OPS[k].name.replace(' of round 1', ''), hi: k === s && s ? f : -1, src: k === s - 1 ? src : new Set(), cls: (k > s ? 'dim ' : '') + (k === s ? 'now' : '') })).join('<span>&rarr;</span>')}</div>
+    <div class="text"><div><h3>${OPS[s].name}</h3><p><b>What happens.</b> ${OPS[s].what}</p><p><b>Why it is there.</b> ${OPS[s].why}</p></div>
+    <div>${s ? `<p><b>This byte.</b> Click any byte in the current grid.</p>${detail()}` : ''}</div></div></div>`;
+}
+
+function draw() {
+  ({ A: drawA, B: drawB, C: drawC, D: drawA })[variant]();
+  $('rail').innerHTML = OPS.map((o, k) => `<div class="${k === s ? 'on' : ''}" data-s="${k}">${k + 1}. ${o.name}</div>`).join('');
+  $('cap').innerHTML = `<b>${OPS[s].name}.</b> ${OPS[s].cap}`;
+  $('count').textContent = `${s + 1} / ${OPS.length}`;
+  $('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
+}
+function setVariant(d) {
+  const keys = Object.keys(VARIANTS);
+  variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length];
+  try { history.replaceState(null, '', '?variant=' + variant); } catch {} // some previews forbid URL changes
+  document.body.dataset.v = variant;
+  if (variant === 'A' || variant === 'D') initA();
+  draw();
+}
+const go = n => { s = Math.max(0, Math.min(OPS.length - 1, n)); draw(); };
+
+$('step').onclick = () => go(s + 1); $('back').onclick = () => go(s - 1); $('reset').onclick = () => go(0);
+$('prev').onclick = () => setVariant(-1); $('next').onclick = () => setVariant(1);
+$('rail').onclick = e => e.target.dataset.s && go(+e.target.dataset.s);
+canvas.onclick = e => { const a = e.target.dataset.act; if (a) return go(a === '0' ? 0 : s + +a); const c = e.target.closest('.now .cell, .B .gw:last-child .cell'); if (c && s) { f = +c.dataset.i; draw(); } };
+document.onkeydown = e => { if (e.key === 'ArrowLeft') setVariant(-1); if (e.key === 'ArrowRight') setVariant(1); if (e.key === ' ') { e.preventDefault(); go(s + 1); } };
+setVariant(0);
+</script>
