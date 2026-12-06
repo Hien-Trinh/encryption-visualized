@@ -4,6 +4,10 @@ An animated, step-by-step explainer of how cryptography works, for developers wh
 
 ## Language
 
+**Topic**:
+One primitive or protocol that has its own tab and its own steps.
+_Avoid_: Page, lesson, module
+
 **Primitive**:
 A single cryptographic algorithm with one job, such as AES, RSA, Diffie-Hellman or SHA-256.
 _Avoid_: Encryption method, algorithm, cipher (a cipher is one kind of primitive)
@@ -27,6 +31,10 @@ _Avoid_: Skipped step, placeholder
 **Step**:
 One stop of playback: one caption plus one visible change on the canvas, after which the animation rests.
 _Avoid_: Frame, stage, slide
+
+**Run**:
+The complete ordered set of steps a topic produces from one input.
+_Avoid_: Trace, execution, playthrough
 
 **Actor**:
 A named party in a topic who holds values and sends or receives them: Alice, Bob and the eavesdropper Eve in a primitive; Browser, Server and Eve in a protocol.
