@@ -29,5 +29,5 @@ One stop of playback: one caption plus one visible change on the canvas, after w
 _Avoid_: Frame, stage, slide
 
 **Actor**:
-A named party in a topic who holds values and sends or receives them, such as Alice, Bob, or the eavesdropper Eve.
+A named party in a topic who holds values and sends or receives them: Alice, Bob and the eavesdropper Eve in a primitive; Browser, Server and Eve in a protocol.
 _Avoid_: User, participant, node
