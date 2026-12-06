@@ -36,6 +36,10 @@ _Avoid_: Frame, stage, slide
 The complete ordered set of steps a topic produces from one input.
 _Avoid_: Trace, execution, playthrough
 
+**Default example**:
+The input values a topic's run starts from before the viewer changes anything.
+_Avoid_: Sample, preset, demo input
+
 **Actor**:
 A named party in a topic who holds values and sends or receives them: Alice, Bob and the eavesdropper Eve in a primitive; Browser, Server and Eve in a protocol.
 _Avoid_: User, participant, node
