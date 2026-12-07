@@ -33,6 +33,7 @@
   .op { margin-top: 24px; height: 312px; background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 14px 16px; overflow: hidden; }
   .op h3 { margin: 0 0 6px; } .op p { margin: 0 0 8px; } .tag { color: #777; font-size: 12px; }
   .note { color: #777; font-size: 12px; }
+  [data-v=B] .op, [data-v=D] .op { margin-top: 0; } [data-v=B] .stage, [data-v=D] .stage { height: 312px; }  /* no stage label in B and D */
 
   .g { display: grid; grid-template: repeat(4, 72px) / repeat(4, 72px); grid-auto-flow: column; gap: 8px; }
   .cell { position: relative; display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; font-size: 18px; cursor: pointer; }
@@ -203,9 +204,9 @@ function drawB() {
   $('top').innerHTML = `<div class="track" style="visibility:${isKey() ? 'hidden' : 'visible'}">${[...Array(11)].map((_, k) =>
     `<span class="${k === 1 ? 'now' : k < 1 ? 'done' : ''}">${k}</span>`).join('')}</div>`;
   $('stage').innerHTML = isKey()
-    ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
+    ? `<div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
         [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : keySrc(k, c) ? 'src' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
-    : `<h4></h4>${mainGrid()}`;   // no "State" label; the empty h4 keeps the grid level with the key list and panel
+    : mainGrid();   // no labels above the stage in B and D: shape says which is which
   $('panel').innerHTML = text(true);
   $('bench').innerHTML = `<div class="tag" style="margin-bottom:6px">${focusName()}</div>${chain('h')}`;
 }
@@ -237,7 +238,7 @@ function setVariant(d) {
   const keys = Object.keys(VARIANTS);
   variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length];
   try { history.replaceState(null, '', '?variant=' + variant); } catch {} // some previews forbid URL changes
-  popped = -1; draw();
+  canvas.dataset.v = variant; popped = -1; draw();
 }
 const go = n => { s = Math.max(0, Math.min(STEPS.length - 1, n)); draw(); };
 
