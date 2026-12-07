@@ -191,7 +191,7 @@ const focusName = () => isKey() ? `Word ${f >> 2}` : `Byte at row ${f % 4}, colu
 // --- A: the arithmetic lives in the explanation panel; key grid takes over the stage; round is a line of text ---
 function drawA() {
   $('top').innerHTML = $('bench').innerHTML = ''; $('bench').hidden = $('top').hidden = true;
-  $('stage').innerHTML = `<h4>${isKey() ? 'Round key (being built)' : 'State'}</h4>${mainGrid()}`;
+  $('stage').innerHTML = `<h4>${isKey() ? 'Round key (being built)' : ''}</h4>${mainGrid()}`;
   $('panel').innerHTML = `<div class="tag">${isKey() ? 'Key expansion &middot; round key 1 of 10' : 'Round 1 of 10'}</div>${text(false)}
     <div class="tag">${focusName()} (click another)</div>${chain('v')}`;
 }
@@ -205,7 +205,7 @@ function drawB() {
   $('stage').innerHTML = isKey()
     ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
         [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : keySrc(k, c) ? 'src' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
-    : `<h4>State</h4>${mainGrid()}`;
+    : `<h4></h4>${mainGrid()}`;   // no "State" label; the empty h4 keeps the grid level with the key list and panel
   $('panel').innerHTML = text(true);
   $('bench').innerHTML = `<div class="tag" style="margin-bottom:6px">${focusName()}</div>${chain('h')}`;
 }
