@@ -6,7 +6,7 @@
   Question: how is one Low level step of a Primitive with Actors (RSA, Diffie-Hellman) drawn in the fixed frame:
   where each Actor's values sit, how a value crossing the channel moves, what Eve sees, where the modular arithmetic goes.
   Three variants on one page, switchable via ?variant=A|B|C and the bottom bar (arrow keys too).
-  Six steps only: four from Diffie-Hellman, two from RSA. Values are the Default examples, computed live.
+  Eleven steps: eight from Diffie-Hellman (both Actors' sides), three from RSA. Values are the Default examples, computed live.
   Grey wireframe on purpose: visual identity is a separate decision.
 -->
 <style>
@@ -99,28 +99,48 @@ const V = { DH: { p: 23, g: 5, a: 6, b: 15 }, RSA: { p: 61, q: 53, e: 17, m: 65 
 const PRIV = { DH: ['a', 'b', 's'], RSA: ['p', 'q', 'phi', 'd', 'm'] };
 const lab = k => k === 'phi' ? 'φ' : k;
 
-// ---- six demo steps. `row` is the step's place in the full Run (used by B). hold = who holds what AFTER the step. ----
+// ---- demo steps. `row` is the step's place in the full Run (used by B). hold = who holds what AFTER the step. ----
 const STEPS = [
   { t: 'DH', row: 1, name: 'Alice picks a', who: 'Alice', fresh: 'a',
     cap: 'Alice picks a private number a. It never leaves her side.',
     why: 'Everything Alice sends later is built from a, but a itself is never sent.',
     hold: { Alice: ['a'], Bob: [], pub: ['p', 'g'] } },
+  { t: 'DH', row: 2, name: 'Bob picks b', who: 'Bob', fresh: 'b',
+    cap: 'Bob picks his own private number b. Alice never learns it either.',
+    why: 'Each side keeps one secret. Neither secret is ever sent.',
+    hold: { Alice: ['a'], Bob: ['b'], pub: ['p', 'g'] } },
   { t: 'DH', row: 3, name: 'A = gᵃ mod p', who: 'Alice', fresh: 'A', pow: ['g', 'a', 'p'],
     cap: 'Alice raises g to her private a and keeps only the remainder after dividing by p.',
     why: 'Going from a to A is quick. Going back from A to a is the hard problem that protects her.',
     hold: { Alice: ['a', 'A'], Bob: ['b'], pub: ['p', 'g'] } },
+  { t: 'DH', row: 4, name: 'B = gᵇ mod p', who: 'Bob', fresh: 'B', pow: ['g', 'b', 'p'],
+    cap: 'Bob does the same with his private b.',
+    why: 'B hides b the same way A hides a.',
+    hold: { Alice: ['a', 'A'], Bob: ['b', 'B'], pub: ['p', 'g'] } },
   { t: 'DH', row: 5, name: 'Alice sends A', who: 'Alice', sent: 'A', to: 'Bob',
     cap: 'A crosses the public channel to Bob. Eve copies it on the way.',
     why: 'A is safe to show: it hides a behind the hard problem.',
     hold: { Alice: ['a', 'A'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A'] } },
+  { t: 'DH', row: 6, name: 'Bob sends B', who: 'Bob', sent: 'B', to: 'Alice',
+    cap: 'B crosses the public channel to Alice. Eve copies it too.',
+    why: 'Eve now holds p, g, A and B, and still neither a nor b.',
+    hold: { Alice: ['a', 'A', 'B'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A', 'B'] } },
   { t: 'DH', row: 7, name: 'Alice combines: Bᵃ mod p', who: 'Alice', fresh: 's', pow: ['B', 'a', 'p'],
     cap: 'Alice raises Bob\'s public B to her private a. The result is the shared secret.',
     why: 'Bob gets the same number from Aᵇ, because (gᵇ)ᵃ = (gᵃ)ᵇ. Eve has neither a nor b.',
     hold: { Alice: ['a', 'A', 'B', 's'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A', 'B'] } },
+  { t: 'DH', row: 8, name: 'Bob combines: Aᵇ mod p', who: 'Bob', fresh: 's', pow: ['A', 'b', 'p'],
+    cap: 'Bob raises Alice\'s public A to his private b and lands on the same secret.',
+    why: 'Both sides now hold s, and s never crossed the channel.',
+    hold: { Alice: ['a', 'A', 'B', 's'], Bob: ['b', 'B', 'A', 's'], pub: ['p', 'g', 'A', 'B'] } },
   { t: 'RSA', row: 5, name: 'Alice finds d', who: 'Alice', fresh: 'd', euclid: true,
     cap: 'Alice finds the number d that undoes e: d × e leaves remainder 1 when divided by φ.',
     why: 'd is the private key. Finding it needs φ, and φ needs the two primes only Alice knows.',
     hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd'], Bob: ['m'], pub: [] } },
+  { t: 'RSA', row: 7, name: 'Bob encrypts: c = mᵉ mod n', who: 'Bob', fresh: 'c', pow: ['m', 'e', 'n'],
+    cap: 'Bob raises his message m to Alice\'s public e and keeps the remainder after dividing by n.',
+    why: 'Bob needs only the public key. Anyone can encrypt to Alice; only d can undo it.',
+    hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd'], Bob: ['m', 'n', 'e', 'c'], pub: ['n', 'e'] } },
   { t: 'RSA', row: 8, name: 'Bob sends c', who: 'Bob', sent: 'c', to: 'Alice',
     cap: 'The ciphertext c crosses the public channel to Alice. Eve copies it on the way.',
     why: 'Eve now has n, e and c. Without d she cannot turn c back into m.',
