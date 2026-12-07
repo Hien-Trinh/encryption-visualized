@@ -44,7 +44,7 @@
   .chip.f { outline: 2px solid #222; outline-offset: 2px; }                      /* the value this step produces or delivers */
   .chip.src { background: #d9d9d9; } .chip.priv.src { background: #666; border-color: #666; }   /* what it is built from: quieter than the focus */
   .chip.roll { overflow: hidden; } .chip.roll b { animation: rollin .35s both; }  /* pick: a value with no source rolls in */
-  .chip.wait { animation: vin .01s both var(--t); }                              /* compute and send: the chip shows when its flying copy lands */
+  .wait { animation: vin .01s both var(--t); }                              /* compute and send: the chip shows when its flying copy lands */
   .work.an div { animation: vin .25s both calc(var(--r) * .25s); }               /* compute: the worked example builds row by row, in order */
   .fly { position: fixed; z-index: 5; display: flex; background: #222; color: #fff; border: 1px solid #222; box-sizing: border-box; border-radius: 4px; font: 12px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; overflow: hidden; }
   @keyframes rollin { from { transform: translateY(100%); opacity: 0; } } @keyframes vin { from { opacity: 0; } }
@@ -226,7 +226,8 @@ function animate(st) {
     fly(a, c, 0); wait(c, 510); fly(c, b, 600); wait(b, 1110); }
   else if (st.pow || st.euclid) { const box = document.querySelector('.op .work'), rows = [...box.children], el = q(st.who, st.fresh), t = rows.length * 250;
     box.classList.add('an'); rows.forEach((r, i) => r.style.setProperty('--r', i));
-    fly(rows.at(-1).firstChild, el, t, el.innerHTML); wait(el, t + 510); }
+    const val = el.querySelector('b');   // only the value travels: the chip and its name cell are already in place
+    fly(rows.at(-1).firstChild, val, t, `<b>${val.textContent}</b>`); wait(val, t + 510); }
   else q(st.who, st.fresh).classList.add('roll');
 }
 // ---- B: sequence chart of the whole Run so far ----
