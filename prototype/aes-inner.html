@@ -42,6 +42,22 @@
   .cell.f { outline: 3px solid #222; }
   .cell.src, .ladder span.src { background: #d9d9d9; border-radius: 3px; }  /* what the focused element is built from */
   .chg .cell { animation: pop .5s; }
+  /* Per-operation animations: each operation has its own motion, so the motion says which operation ran. */
+  .cell[data-old]::after { content: attr(data-old); position: absolute; inset: 0; display: grid; place-items: center; font-weight: bold; }
+  .an-sub .cell { overflow: hidden; }                     /* SubBytes: one byte at a time, old value rolls out, table value rolls in */
+  .an-sub .cell b { animation: rollin .35s both var(--t); } .an-sub .cell::after { animation: rollout .35s both var(--t); }
+  .an-mix .cell { animation: squeeze .7s both var(--t); }  /* MixColumns: one column at a time, its four bytes pull together, then change */
+  .an-mix .cell b { animation: vin .01s both calc(var(--t) + .35s); } .an-mix .cell::after { animation: vout .01s both calc(var(--t) + .35s); }
+  .an-add .cell::before { content: attr(data-key); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-weight: bold;
+    background: #d9d9d9; border: 2px dashed #222; border-radius: 4px; animation: drop .9s both; }   /* AddRoundKey: a key byte lands on every byte at once */
+  .an-add .cell b { animation: vin .01s both .45s; } .an-add .cell::after { animation: vout .01s both .45s; }
+  .ladder.an .now span { animation: vin .25s both calc(.6s + var(--c) * .3s); }   /* key expansion: words appear left to right, each needs the one before */
+  .fly { position: fixed; z-index: 5; display: grid; place-items: center; background: #222; color: #fff; border-radius: 3px; font-size: 11px; pointer-events: none; }
+  @keyframes rollin { from { transform: translateY(100%); opacity: 0; } } @keyframes rollout { to { transform: translateY(-100%); opacity: 0; } }
+  @keyframes vin { from { opacity: 0; } } @keyframes vout { to { opacity: 0; } }
+  @keyframes squeeze { 45%, 55% { transform: translateY(var(--sq)); background: #d9d9d9; } }
+  @keyframes drop { 0% { transform: translateY(-70%); opacity: 0; } 45%, 60% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .cell, .cell b, .ladder span { animation: none !important; } .cell::before, .cell::after { display: none !important; } }
   @keyframes pop { from { transform: scale(1.3); background: #e0a400; } }
   .g.half { grid-template: repeat(4, 30px) / repeat(4, 30px); gap: 3px; }
   .g.half .cell { font-size: 11px; } .g.half small { display: none; }
@@ -182,7 +198,7 @@ const grid = (vals, sub = () => '', cls = '', hi = i => i === f, src = () => fal
 
 // The decided layout's grid: one grid, values change in place, one small line per cell.
 function mainGrid() {
-  const id = STEPS[s].id, pop = popped !== s && id !== 'shift' ? 'chg' : '';   // ShiftRows slides instead of popping
+  const id = STEPS[s].id, pop = popped !== s ? (id === 'key' ? 'chg' : 'an-' + id) : '';   // each operation gets its own animation class
   if (id === 'key') return grid(RK, i => 'was ' + K0[i], pop, i => i >> 2 === f >> 2);
   return grid(S[s], i => id === 'add' ? `${S[3][i]} &oplus; ${RK[i]}` : id === 'shift' ? '' : 'was ' + S[s - 1][i], pop, undefined, i => id === 'mix' && i >> 2 === f >> 2);
 }
@@ -228,8 +244,32 @@ function drawD() {
   $('panel').innerHTML = `${text(false)}<div class="tag">${focusName()} (click another)</div>${chain('v')}`;
 }
 
+// A small dark copy of `from` travels to `to`: shows where a value came from.
+function fly(from, to, delay = 0) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), g = document.createElement('div');
+  g.className = 'fly mono'; g.textContent = from.textContent;
+  g.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`; document.body.append(g);
+  const end = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(1.5)`;
+  g.animate([{ transform: 'none', opacity: 1 }, { transform: end, opacity: 1, offset: .85 }, { transform: end, opacity: 0 }],
+    { duration: 600, delay, easing: 'ease-in-out', fill: 'both' }).onfinish = () => g.remove();
+}
+// Runs once when a step is entered: hands each cell its old value, its key byte and its start time; the CSS above does the motion.
+function animate() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const id = STEPS[s].id, cells = [...document.querySelectorAll('#stage .g:not(.half) .cell')];
+  if (['sub', 'mix', 'add'].includes(id)) cells.forEach((el, i) => { const r = i % 4, c = i >> 2;
+    el.dataset.old = S[s - 1][i]; el.dataset.key = RK[i];
+    el.style.setProperty('--t', (id === 'sub' ? 500 + i * 45 : id === 'mix' ? c * 350 : 0) + 'ms'); el.style.setProperty('--sq', (1.5 - r) * 10 + 'px'); });
+  const hit = document.querySelector('#panel .sbox .hit, #bench .sbox .hit');
+  if (id === 'sub' && hit && cells[f]) fly(hit, cells[f], f * 45);          // the focused byte's new value comes out of the S-box row in the panel
+  const lad = document.querySelector('#stage .ladder');
+  if (id === 'key' && lad) { lad.classList.add('an'); const now = lad.querySelectorAll('.now span'); now.forEach((el, c) => el.style.setProperty('--c', c));
+    fly(lad.querySelectorAll('.done span')[3], now[0], 100); }                // word 0 starts from the last word of the previous round key
+}
+
 function draw() {
   ({ A: drawA, B: drawB, C: drawC, D: drawD })[variant]();
+  if (popped !== s) animate();
   // ShiftRows: every cell in row r slides left r columns. A cell that leaves the left edge comes back in from the right:
   // the real cell starts off the right edge, and a ghost copy slides out to the left. The grid is clipped while it runs.
   const g = document.querySelector('#stage .g:not(.half)');
