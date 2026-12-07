@@ -200,8 +200,9 @@ function drawA() {
 // --- B: a bench under grid and panel holds the arithmetic as a pipeline; a round track sits on top; key step is a ladder of 11 round keys ---
 function drawB() {
   $('bench').hidden = $('top').hidden = false;
-  $('top').innerHTML = `<div class="track"><em>${isKey() ? 'Key expansion' : 'Round'}</em>${[...Array(11)].map((_, k) =>
-    `<span class="${isKey() ? (k < 1 ? 'done' : k === 1 ? 'now' : '') : (k === 1 ? 'now' : k < 1 ? 'done' : '')}">${k}</span>`).join('')}</div>`;
+  // No track on key expansion steps: the list of round keys already shows the position. The row stays reserved so nothing moves.
+  $('top').innerHTML = `<div class="track" style="visibility:${isKey() ? 'hidden' : 'visible'}"><em>Round</em>${[...Array(11)].map((_, k) =>
+    `<span class="${k === 1 ? 'now' : k < 1 ? 'done' : ''}">${k}</span>`).join('')}</div>`;
   $('stage').innerHTML = isKey()
     ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
         [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : keySrc(k, c) ? 'src' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
