@@ -174,7 +174,7 @@ const chain = (cls, full) => { const w = work(full);
   return `<div class="chain ${cls}">${w.links.map(([t, v]) => `<div class="lnk"><small>${t}</small><b>${v}</b></div>`).join('')}</div><p class="note" style="margin-top:8px">${w.note}</p>`; };
 
 // In a key step: is word c of round key k an input to the focused word of round key 1?
-const keySrc = (k, c) => { const fc = f >> 2; return k === 0 ? c === fc || (fc === 0 && c === 3) : fc > 0 && c === fc - 1; };
+const keySrc = (k, c) => { const fc = f >> 2; return k === 0 ? c === fc || (fc === 0 && c === 3) : k === 1 && fc > 0 && c === fc - 1; };
 const grid = (vals, sub = () => '', cls = '', hi = i => i === f, src = () => false) =>
   `<div class="g ${cls}">${vals.map((v, i) => `<div class="cell ${hi(i) ? 'f' : src(i) ? 'src' : ''}" data-i="${i}"><b>${v}</b><small>${sub(i)}</small></div>`).join('')}</div>`;
 
