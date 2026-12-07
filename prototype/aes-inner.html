@@ -59,9 +59,8 @@
   .sbox i { font-style: normal; color: #aaa; } .sbox .hit { background: #222; color: #fff; } .sbox .ln { background: #dde6f5; }
 
   /* B: round track above, bench under */
-  .track { display: flex; gap: 6px; align-items: center; color: #666; height: 22px; }
+  .track { display: flex; gap: 6px; align-items: center; justify-content: center; color: #666; height: 22px; }
   .track span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #aaa; display: grid; place-items: center; font-size: 11px; }
-  .track em { font-style: normal; width: 100px; }  /* fixed label width so the dots never shift */
   .track .done { background: #bbb; } .track .now { background: #222; color: #fff; border-color: #222; }
   .bench { height: 128px; background: #ececec; border: 1px dashed #bbb; border-radius: 6px; padding: 10px 12px; overflow: hidden; }
   .ladder { display: grid; grid-template-rows: repeat(11, 28px); font-size: 12px; }
@@ -201,7 +200,7 @@ function drawA() {
 function drawB() {
   $('bench').hidden = $('top').hidden = false;
   // No track on key expansion steps: the list of round keys already shows the position. The row stays reserved so nothing moves.
-  $('top').innerHTML = `<div class="track" style="visibility:${isKey() ? 'hidden' : 'visible'}"><em>Round</em>${[...Array(11)].map((_, k) =>
+  $('top').innerHTML = `<div class="track" style="visibility:${isKey() ? 'hidden' : 'visible'}">${[...Array(11)].map((_, k) =>
     `<span class="${k === 1 ? 'now' : k < 1 ? 'done' : ''}">${k}</span>`).join('')}</div>`;
   $('stage').innerHTML = isKey()
     ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
