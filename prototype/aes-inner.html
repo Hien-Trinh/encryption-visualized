@@ -38,7 +38,7 @@
   .g { display: grid; grid-template: repeat(4, 72px) / repeat(4, 72px); grid-auto-flow: column; gap: 8px; }
   .cell { position: relative; display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; font-size: 18px; cursor: pointer; }
   .cell small { position: absolute; bottom: 3px; font-size: 10px; color: #999; }
-  .g { position: relative; } .g.slide { clip-path: inset(-1px); } .cell.ghost { position: absolute; width: 72px; height: 72px; }
+  .g { position: relative; } .g.slide { clip-path: inset(-4px); }  /* 4px of room so the 3px focus ring on an edge cell is not cut */ .cell.ghost { position: absolute; width: 72px; height: 72px; }
   .cell.f { outline: 3px solid #222; }
   .cell.src, .ladder span.src { background: #d9d9d9; border-radius: 3px; }  /* what the focused element is built from */
   .chg .cell { animation: pop .5s; }
