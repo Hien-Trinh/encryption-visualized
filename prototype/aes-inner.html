@@ -255,6 +255,7 @@ function fly(from, to, delay = 0) {
 }
 // Runs once when a step is entered: hands each cell its old value, its key byte and its start time; the CSS above does the motion.
 function animate() {
+  document.querySelectorAll('.fly').forEach(x => x.remove());   // a flight from the step just left must not finish over this one
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const id = STEPS[s].id, cells = [...document.querySelectorAll('#stage .g:not(.half) .cell')];
   if (['sub', 'mix', 'add'].includes(id)) cells.forEach((el, i) => { const r = i % 4, c = i >> 2;
