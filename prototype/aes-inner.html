@@ -1,0 +1,256 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE: AES inner arithmetic</title>
+<!--
+  PROTOTYPE, throwaway, never merged.
+  Question: in the chosen AES layout (one grid changing in place + equal explanation panel),
+  where does an operation's inner arithmetic go, how does a key expansion step look,
+  and how is the current round shown?
+  Three variants on one page, switchable via ?variant=A|B|C and the bottom bar. D is the combination the owner picked.
+  Five steps only: one key expansion step, then round 1. Values hardcoded from FIPS 197 Appendix B.
+  Grey wireframe on purpose: visual identity is a separate decision.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; background: #f4f4f4;
+         display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  header { display: flex; gap: 16px; padding: 8px 16px; background: #ddd; color: #666; }
+  header b { color: #222; } header span:last-child { margin-left: auto; }
+  main { display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+  #rail { background: #e9e9e9; padding: 12px; }
+  #rail h5 { margin: 10px 0 4px; color: #777; font-weight: 500; }
+  #rail div { padding: 6px 8px 6px 16px; border-radius: 4px; cursor: pointer; }
+  #rail .on { background: #222; color: #fff; }
+  #canvas { padding: 24px 24px 72px; overflow: auto; display: grid; place-items: center; }
+  .mono, .cell, .chain b, .ladder, .sbox { font-family: ui-monospace, Menlo, monospace; }
+
+  /* fixed frame: stage + panel, optional top track and bench, controls under both */
+  .F { display: grid; grid-template-columns: 312px 312px; gap: 16px 32px; }
+  .F > .wide { grid-column: 1 / -1; }
+  .stage, .op { width: 312px; height: 336px; }
+  .stage h4 { margin: 0 0 6px; height: 18px; font-weight: 500; color: #666; display: flex; justify-content: space-between; }
+  .stage h4 button { font-size: 12px; }
+  .op { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 14px 16px; overflow: hidden; }
+  .op h3 { margin: 0 0 6px; } .op p { margin: 0 0 8px; } .tag { color: #777; font-size: 12px; }
+  .note { color: #777; font-size: 12px; }
+
+  .g { display: grid; grid-template: repeat(4, 72px) / repeat(4, 72px); grid-auto-flow: column; gap: 8px; }
+  .cell { position: relative; display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; font-size: 18px; cursor: pointer; }
+  .cell small { position: absolute; bottom: 3px; font-size: 10px; color: #999; }
+  .cell.f { outline: 3px solid #4a7bd0; }
+  .chg .cell { animation: pop .5s; }
+  @keyframes pop { from { transform: scale(1.3); background: #e0a400; } }
+  .g.half { grid-template: repeat(4, 30px) / repeat(4, 30px); gap: 3px; }
+  .g.half .cell { font-size: 11px; } .g.half small { display: none; }
+
+  /* the arithmetic, as a chain of labelled values; each variant lays it out differently */
+  .chain b { font-weight: 500; white-space: nowrap; font-size: 12px; } .chain small { font-size: 11px; }
+  .chain.v .lnk { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; align-items: center; padding: 4px 0; border-top: 1px dashed #ddd; }
+  .chain.v small, .chain.h small, .chain.big small { color: #777; }
+  .chain.h { display: flex; align-items: stretch; gap: 6px; }
+  .chain.h .lnk { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 6px 10px; display: grid; gap: 2px; align-content: center; text-align: center; }
+  .chain.h small { width: 0; min-width: 100%; }
+  .chain.h .lnk + .lnk::before { content: '\2192'; position: absolute; margin-left: -19px; align-self: center; color: #888; }
+  .chain.h .lnk { position: relative; margin-left: 12px; } .chain.h .lnk:first-child { margin-left: 0; }
+  .chain.big .lnk { display: grid; gap: 2px; margin-bottom: 12px; } .chain.big b { font-size: 17px; }
+  .sbox { display: inline-grid; grid-template-columns: repeat(16, 15px); font-size: 9px; text-align: center; }
+  .sbox.full { grid-template-columns: repeat(17, 18px); line-height: 16px; }
+  .sbox i { font-style: normal; color: #aaa; } .sbox .hit { background: #222; color: #fff; } .sbox .ln { background: #dde6f5; }
+
+  /* B: round track above, bench under */
+  .track { display: flex; gap: 6px; align-items: center; color: #666; height: 22px; }
+  .track span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #aaa; display: grid; place-items: center; font-size: 11px; }
+  .track .done { background: #bbb; } .track .now { background: #222; color: #fff; border-color: #222; }
+  .bench { height: 128px; background: #ececec; border: 1px dashed #bbb; border-radius: 6px; padding: 10px 12px; overflow: hidden; }
+  .ladder { display: grid; grid-template-rows: repeat(11, 28px); font-size: 12px; }
+  .ladder div { display: flex; gap: 10px; align-items: center; padding: 0 6px; border-radius: 4px; color: #bbb; }
+  .ladder i { font-style: normal; width: 18px; color: #888; } .ladder .done { color: #555; } .ladder .now { background: #fff; color: #222; border: 1px solid #bbb; }
+  .ladder span { cursor: pointer; padding: 1px 2px; white-space: nowrap; } .ladder span.f { outline: 2px solid #4a7bd0; }
+
+  /* C: two half grids for key expansion */
+  .pair { display: flex; gap: 12px; align-items: center; justify-content: center; height: 300px; }
+  .pair .gw { text-align: center; color: #666; font-size: 12px; }
+
+  .ctl { display: grid; gap: 10px; justify-items: center; font-variant-numeric: tabular-nums; }
+  .ctl progress { width: 300px; } .ctl div { display: flex; gap: 14px; align-items: center; }
+  .ctl button { padding: 8px 18px; border-radius: 999px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  .ctl button.main { padding: 12px 28px; background: #222; color: #fff; font-size: 16px; }
+
+  /* prototype switcher: not part of the design */
+  #sw { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #111; color: #fff;
+        border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 16px #0006; }
+  #sw button { background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
+</style>
+
+<header><b>AES</b><span>RSA</span><span>Diffie-Hellman</span><span>SHA-256</span><span>HTTPS</span><span>High level | <b>Low level</b></span></header>
+<main><nav id="rail"></nav><section id="canvas"></section></main>
+<div id="sw"><button id="prev">&larr;</button><span id="vlabel"></span><button id="next">&rarr;</button></div>
+
+<script>
+const hex = s => s.split(' ');
+const K0 = hex('2b 7e 15 16 28 ae d2 a6 ab f7 15 88 09 cf 4f 3c');   // round key 0 = the key
+const RK = hex('a0 fa fe 17 88 54 2c b1 23 a3 39 39 2a 6c 76 05');   // round key 1
+const G = { rot: 'cf 4f 3c 09', sub: '8a 84 eb 01', rcon: '8b 84 eb 01' }; // inside the first word of round key 1
+// State at the start of round 1, then after each of its four operations (column by column).
+const S = [
+  '19 3d e3 be a0 f4 e2 2b 9a c6 8d 2a e9 f8 48 08',
+  'd4 27 11 ae e0 bf 98 f1 b8 b4 5d e5 1e 41 52 30',
+  'd4 bf 5d 30 e0 b4 52 ae b8 41 11 f1 1e 27 98 e5',
+  '04 66 81 e5 e0 cb 19 9a 48 f8 d3 7a 28 06 26 4c',
+  'a4 9c 7f f2 68 9f 35 2b 6b 5b ea 43 02 6a 50 49',
+].map(hex);
+
+const STEPS = [
+  { id: 'key', group: 'Key expansion', name: 'Round key 1', cap: 'Round key 1 is built from round key 0, one 4-byte word (column) at a time.',
+    why: 'Each round needs its own key. Building each from the last means one changed key bit changes every later round key.' },
+  { id: 'sub', group: 'Round 1', name: 'SubBytes', cap: 'Every byte is swapped for another using a fixed lookup table, the S-box.',
+    why: 'This is the only step that is not simple XOR-style maths. Without it, AES could be solved as a set of linear equations.' },
+  { id: 'shift', group: 'Round 1', name: 'ShiftRows', cap: 'Row 0 stays. Rows 1, 2 and 3 rotate left by 1, 2 and 3 places.',
+    why: 'It moves the four bytes of each column into four different columns, so the next step mixes them with new neighbours.' },
+  { id: 'mix', group: 'Round 1', name: 'MixColumns', cap: 'Each column is multiplied by a fixed matrix, so every output byte depends on all four input bytes.',
+    why: 'Change one input byte and four output bytes change. Over a few rounds, one changed bit spreads to the whole block.' },
+  { id: 'add', group: 'Round 1', name: 'AddRoundKey', cap: 'Every byte is XORed with the matching byte of this round\'s key.',
+    why: 'This is the only step that uses the key. Everything else is public shuffling that makes the key\'s effect hard to undo.' },
+];
+const VARIANTS = { A: 'Worked example in the panel', B: 'Bench under the grid, round track on top', C: 'Grid flips to the maths on demand', D: 'PICKED: ladder, maths in the panel, round track' };
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+const q = new URLSearchParams(location.search);
+let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
+let s = 0;          // current step
+let f = 0;          // focused byte (column-major index); its column is the focus in the key step
+let maths = false;  // C only: is the stage flipped to the maths?
+let popped = -1;    // last step that played its pop animation
+
+// S-box, generated instead of typed (prototype shortcut).
+const SBOX = (() => { const t = [], rotl = (x, n) => ((x << n) | (x >> (8 - n))) & 255; let p = 1, v = 1;
+  do { p = (p ^ (p << 1) ^ (p & 128 ? 0x1b : 0)) & 255; v ^= v << 1; v ^= v << 2; v ^= v << 4; v &= 255; if (v & 128) v ^= 9;
+       t[p] = v ^ rotl(v, 1) ^ rotl(v, 2) ^ rotl(v, 3) ^ rotl(v, 4) ^ 0x63; } while (p !== 1);
+  t[0] = 0x63; return t; })();
+
+// TODO(human): multiply byte b by 2 in AES's field GF(2^8). Return a number 0..255.
+function xtime(b) {
+}
+const DBL0 = { 0xd4: 0xb3, 0xbf: 0x65, 0x5d: 0xba, 0x30: 0x60 };   // doubles for column 0 only, until xtime exists
+const dbl = b => xtime(b) ?? DBL0[b];
+const canFocus = i => STEPS[s].id !== 'mix' || i >> 2 === 0 || xtime(1) !== undefined;
+
+const hx = n => n.toString(16).padStart(2, '0');
+const bits = n => n.toString(2).padStart(8, '0');
+const word = (a, c) => a.slice(c * 4, c * 4 + 4).join(' ');
+
+function sboxRow(a) {
+  const r = parseInt(a[0], 16), c = parseInt(a[1], 16);
+  return `<span class="sbox">${[...Array(16)].map((_, k) => `<span class="${k === c ? 'hit' : ''}">${hx(SBOX[r * 16 + k])}</span>`).join('')}</span>`;
+}
+function sboxFull(a) {
+  const r = parseInt(a[0], 16), c = parseInt(a[1], 16), h = '0123456789abcdef';
+  let o = '<i></i>' + [...h].map(x => `<i>${x}</i>`).join('');
+  for (let y = 0; y < 16; y++) { o += `<i>${h[y]}</i>`;
+    for (let x = 0; x < 16; x++) o += `<span class="${y === r && x === c ? 'hit' : y === r || x === c ? 'ln' : ''}">${hx(SBOX[y * 16 + x])}</span>`; }
+  return `<span class="sbox full">${o}</span>`;
+}
+
+// The arithmetic behind the focused byte (or word) at the current step: a chain of [label, value] links plus an optional note.
+function work(full) {
+  const id = STEPS[s].id, r = f % 4, c = f >> 2;
+  if (id === 'key') return c === 0
+    ? { links: [['last word, round key 0', word(K0, 3)], ['RotWord', G.rot], ['SubWord', G.sub],
+                ['&oplus; Rcon 01 00 00 00', G.rcon], ['&oplus; word 0, round key 0', word(RK, 0)]], note: 'RotWord rotates the four bytes by one. SubWord runs each through the S-box. Only word 0 takes this detour.' }
+    : { links: [[`word ${c}, round key 0`, word(K0, c)], [`&oplus; word ${c - 1}, round key 1`, word(RK, c - 1)], [`word ${c}, round key 1`, word(RK, c)]], note: 'Words 1 to 3 are one XOR each.' };
+  if (id === 'sub') { const a = S[0][f];
+    if (full) return { links: [[`state byte ${a}: S-box row ${a[0]}, column ${a[1]} holds ${S[1][f]}`, sboxFull(a)]], note: '' };
+    return { links: [['state byte', a], [`S-box row ${a[0]}, column ${a[1]}`, sboxRow(a)], ['new byte', S[1][f]]], note: 'The first hex digit picks the row, the second picks the column.' }; }
+  if (id === 'shift') { const row = k => S[k].filter((_, i) => i % 4 === r).join(' ');
+    return { links: [[`row ${r}`, row(1)], [`rotate left by ${r}`, row(2)]], note: 'No arithmetic: bytes only move.' }; }
+  if (id === 'mix') { const ins = [0, 1, 2, 3].map(k => S[2][c * 4 + k]), coef = ins.map((_, k) => [2, 3, 1, 1][(k - r + 4) % 4]);
+    const prod = ins.map((v, k) => { const b = parseInt(v, 16), d = dbl(b); return coef[k] === 1 ? b : coef[k] === 2 ? d : d ^ b; });
+    const two = parseInt(ins[coef.indexOf(2)], 16), carry = two & 128;
+    return { links: [[`column ${c}`, ins.join(' ')], [`&times; matrix row ${r}`, ins.map((v, k) => `0${coef[k]}&middot;${v}`).join(' &oplus; ')],
+                     ['multiply', prod.map(hx).join(' &oplus; ')], ['XOR', S[3][f]]],
+             note: `02&middot;${hx(two)}: ${bits(two)} shifted left is ${bits((two << 1) & 255)}${carry ? `; a 1 fell off, so &oplus; 00011011 = ${bits(dbl(two))}` : '; nothing fell off'} = ${hx(dbl(two))}. 03&middot;x is 02&middot;x &oplus; x.` }; }
+  const a = S[3][f], k = RK[f];
+  return { links: [['state byte', `${a} = ${bits(parseInt(a, 16))}`], ['&oplus; round key byte', `${k} = ${bits(parseInt(k, 16))}`], ['new byte', `${S[4][f]} = ${bits(parseInt(S[4][f], 16))}`]], note: 'XOR: a bit flips where the key bit is 1.' };
+}
+const chain = (cls, full) => { const w = work(full);
+  return `<div class="chain ${cls}">${w.links.map(([t, v]) => `<div class="lnk"><small>${t}</small><b>${v}</b></div>`).join('')}</div><p class="note" style="margin-top:8px">${w.note}</p>`; };
+
+const grid = (vals, sub = () => '', cls = '', hi = i => i === f) =>
+  `<div class="g ${cls}">${vals.map((v, i) => `<div class="cell ${hi(i) ? 'f' : ''}" data-i="${i}"><b>${v}</b><small>${sub(i)}</small></div>`).join('')}</div>`;
+
+// The decided layout's grid: one grid, values change in place, one small line per cell.
+function mainGrid() {
+  const id = STEPS[s].id, pop = popped !== s ? 'chg' : '';
+  if (id === 'key') return grid(RK, i => 'was ' + K0[i], pop, i => i >> 2 === f >> 2);
+  return grid(S[s], i => id === 'add' ? `${S[3][i]} &oplus; ${RK[i]}` : id === 'shift' ? '' : 'was ' + S[s - 1][i], pop);
+}
+const isKey = () => STEPS[s].id === 'key';
+const text = why => `<h3>${STEPS[s].name}</h3><p>${STEPS[s].cap}</p>${why ? `<p class="note">${STEPS[s].why}</p>` : ''}`;
+const focusName = () => isKey() ? `Word ${f >> 2}` : `Byte at row ${f % 4}, column ${f >> 2}`;
+
+// --- A: the arithmetic lives in the explanation panel; key grid takes over the stage; round is a line of text ---
+function drawA() {
+  $('top').innerHTML = $('bench').innerHTML = ''; $('bench').hidden = $('top').hidden = true;
+  $('stage').innerHTML = `<h4>${isKey() ? 'Round key (being built)' : 'State'}</h4>${mainGrid()}`;
+  $('panel').innerHTML = `<div class="tag">${isKey() ? 'Key expansion &middot; round key 1 of 10' : 'Round 1 of 10'}</div>${text(false)}
+    <div class="tag">${focusName()} (click another)</div>${chain('v')}`;
+}
+
+// --- B: a bench under grid and panel holds the arithmetic as a pipeline; a round track sits on top; key step is a ladder of 11 round keys ---
+function drawB() {
+  $('bench').hidden = $('top').hidden = false;
+  $('top').innerHTML = `<div class="track">${isKey() ? 'Key expansion' : 'Round'} ${[...Array(11)].map((_, k) =>
+    `<span class="${isKey() ? (k < 1 ? 'done' : k === 1 ? 'now' : '') : (k === 1 ? 'now' : k < 1 ? 'done' : '')}">${k}</span>`).join('')}</div>`;
+  $('stage').innerHTML = isKey()
+    ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
+        [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
+    : `<h4>State</h4>${mainGrid()}`;
+  $('panel').innerHTML = text(true);
+  $('bench').innerHTML = `<div class="tag" style="margin-bottom:6px">${focusName()}</div>${chain('h')}`;
+}
+
+// --- C: nothing extra by default; a button (or a click on a byte) flips the stage to a full worked view; round shows only in the rail ---
+function drawC() {
+  $('top').innerHTML = $('bench').innerHTML = ''; $('bench').hidden = $('top').hidden = true;
+  const btn = `<button id="flip">${maths ? 'Back to the grid' : 'Show the maths'}</button>`;
+  $('stage').innerHTML = maths ? `<h4><span>${focusName()}</span>${btn}</h4>${chain('big', true)}`
+    : isKey() ? `<h4><span>Round key 0 &rarr; round key 1</span>${btn}</h4><div class="pair"><div class="gw">${grid(K0, undefined, 'half', i => i >> 2 === f >> 2)}round key 0</div>&rarr;<div class="gw">${grid(RK, undefined, 'half ' + (popped !== s ? 'chg' : ''), i => i >> 2 === f >> 2)}round key 1</div></div>`
+    : `<h4><span>State</span>${btn}</h4>${mainGrid()}`;
+  $('panel').innerHTML = text(true);
+}
+
+// --- D: the owner's pick. B's round track and key ladder, A's worked example in the panel, no bench ---
+function drawD() {
+  drawB(); $('bench').hidden = true; $('bench').innerHTML = '';
+  $('panel').innerHTML = `${text(false)}<div class="tag">${focusName()} (click another)</div>${chain('v')}`;
+}
+
+function draw() {
+  ({ A: drawA, B: drawB, C: drawC, D: drawD })[variant]();
+  popped = s;
+  $('count').textContent = `${s + 1} of ${STEPS.length}`; $('prog').value = s;
+  $('rail').innerHTML = STEPS.map((o, k) => `${k === 0 || STEPS[k - 1].group !== o.group ? `<h5>${o.group}</h5>` : ''}<div class="${k === s ? 'on' : ''}" data-s="${k}">${o.name}</div>`).join('');
+  $('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
+}
+function setVariant(d) {
+  const keys = Object.keys(VARIANTS);
+  variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length];
+  try { history.replaceState(null, '', '?variant=' + variant); } catch {} // some previews forbid URL changes
+  popped = -1; draw();
+}
+const go = n => { s = Math.max(0, Math.min(STEPS.length - 1, n)); if (!canFocus(f)) f = f % 4; draw(); };
+
+canvas.innerHTML = `<div class="F"><div class="wide" id="top"></div><div class="stage" id="stage"></div><div class="op" id="panel"></div><div class="wide bench" id="bench"></div>
+  <div class="wide ctl"><div><span id="count"></span><progress id="prog" max="${STEPS.length - 1}"></progress></div>
+  <div><button data-act="-1">&laquo; Back</button><button data-act="1" class="main">Step &raquo;</button><button data-act="0">Reset</button></div></div></div>`;
+$('prev').onclick = () => setVariant(-1); $('next').onclick = () => setVariant(1);
+$('rail').onclick = e => e.target.dataset.s && go(+e.target.dataset.s);
+canvas.onclick = e => {
+  const a = e.target.dataset.act; if (a) return go(a === '0' ? 0 : s + +a);
+  if (e.target.id === 'flip') { maths = !maths; return draw(); }
+  const c = e.target.closest('[data-i]'); if (c && canFocus(+c.dataset.i)) { f = +c.dataset.i; if (variant === 'C') maths = true; draw(); }
+};
+document.onkeydown = e => { if (e.key === 'ArrowLeft') setVariant(-1); if (e.key === 'ArrowRight') setVariant(1); if (e.key === ' ') { e.preventDefault(); go(s + 1); } };
+setVariant(0);
+</script>
