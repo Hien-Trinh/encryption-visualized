@@ -18,7 +18,7 @@
   main { display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
   #rail { background: #e9e9e9; padding: 12px; }
   #rail h5 { margin: 10px 0 4px; color: #777; font-weight: 500; }
-  #rail div { padding: 6px 8px 6px 16px; border-radius: 4px; cursor: pointer; }
+  #rail div { padding: 6px 8px 6px 16px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
   #rail .on { background: #222; color: #fff; }
   #canvas { padding: 24px 24px 72px; overflow: auto; display: grid; place-items: center; }
   .chip, .work, .big, .seq { font-family: ui-monospace, Menlo, monospace; }
@@ -132,11 +132,11 @@ const STEPS = [
     cap: 'B crosses the public channel to Alice. Eve copies it too.',
     why: 'Eve now holds p, g, A and B, and still neither a nor b.',
     hold: { Alice: ['a', 'A', 'B'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A', 'B'] } },
-  { t: 'DH', row: 7, name: 'Alice combines: Bᵃ mod p', who: 'Alice', fresh: 's', pow: ['B', 'a', 'p'],
+  { t: 'DH', row: 7, name: 'Alice combines', who: 'Alice', fresh: 's', pow: ['B', 'a', 'p'],
     cap: 'Alice raises Bob\'s public B to her private a. The result is the shared secret.',
     why: 'Bob gets the same number from Aᵇ, because (gᵇ)ᵃ = (gᵃ)ᵇ. Eve has neither a nor b.',
     hold: { Alice: ['a', 'A', 'B', 's'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A', 'B'] } },
-  { t: 'DH', row: 8, name: 'Bob combines: Aᵇ mod p', who: 'Bob', fresh: 's', pow: ['A', 'b', 'p'],
+  { t: 'DH', row: 8, name: 'Bob combines', who: 'Bob', fresh: 's', pow: ['A', 'b', 'p'],
     cap: 'Bob raises Alice\'s public A to his private b and lands on the same secret.',
     why: 'Both sides now hold s, and s never crossed the channel.',
     hold: { Alice: ['a', 'A', 'B', 's'], Bob: ['b', 'B', 'A', 's'], pub: ['p', 'g', 'A', 'B'] } },
@@ -144,7 +144,7 @@ const STEPS = [
     cap: 'Alice finds the number d that undoes e: d × e leaves remainder 1 when divided by φ.',
     why: 'd is the private key. Finding it needs φ, and φ needs the two primes only Alice knows.',
     hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd'], Bob: ['m'], pub: [] } },
-  { t: 'RSA', row: 7, name: 'Bob encrypts: c = mᵉ mod n', who: 'Bob', fresh: 'c', pow: ['m', 'e', 'n'],
+  { t: 'RSA', row: 7, name: 'Bob encrypts', who: 'Bob', fresh: 'c', pow: ['m', 'e', 'n'],
     cap: 'Bob raises his message m to Alice\'s public e and keeps the remainder after dividing by n.',
     why: 'Bob needs only the public key. Anyone can encrypt to Alice; only d can undo it.',
     hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd'], Bob: ['m', 'n', 'e', 'c'], pub: ['n', 'e'] } },
