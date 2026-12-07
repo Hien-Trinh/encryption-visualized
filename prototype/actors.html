@@ -210,9 +210,9 @@ function fly(from, to, delay = 0, html = from.innerHTML) {
   g.className = 'fly'; g.innerHTML = html;
   // The copy changes size on the way, so it arrives already the shape of the chip it lands on.
   const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-  Object.assign(g.style, box(a)); document.body.append(g);
+  Object.assign(g.style, box(a), { opacity: 0 }); document.body.append(g);   // hidden until its own flight starts
   g.animate([{ ...box(a), opacity: 1 }, { ...box(b), opacity: 1, offset: .85 }, { ...box(b), opacity: 0 }],
-    { duration: 600, delay, easing: 'ease-in-out', fill: 'both' }).onfinish = () => g.remove();
+    { duration: 600, delay, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => g.remove();
 }
 // Runs once when a step is entered (variant A only). One motion per kind of step:
 //   pick: the value rolls in.  compute: worked example rows appear in order, then the result flies from the last row to its chip.
@@ -223,7 +223,8 @@ function animate(st) {
   const q = (w, k) => document.querySelector(`.A [data-w="${w}"][data-k="${k}"]`);
   const wait = (el, t) => { el.classList.add('wait'); el.style.setProperty('--t', t + 'ms'); };
   if (st.sent) { const a = q(st.who, st.sent), c = q('pub', st.sent), b = q(st.to, st.sent);
-    fly(a, c, 0); wait(c, 510); fly(c, b, 600); wait(b, 1110); }
+    const [va, vc, vb] = [a, c, b].map(x => x.querySelector('b')), h = `<b>${va.textContent}</b>`;   // value only, as in a compute step
+    fly(va, vc, 0, h); wait(vc, 510); fly(vc, vb, 600, h); wait(vb, 1110); }
   else if (st.pow || st.euclid) { const box = document.querySelector('.op .work'), rows = [...box.children], el = q(st.who, st.fresh), t = rows.length * 250;
     box.classList.add('an'); rows.forEach((r, i) => r.style.setProperty('--r', i));
     const val = el.querySelector('b');   // only the value travels: the chip and its name cell are already in place
