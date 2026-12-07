@@ -166,7 +166,7 @@ function work(full) {
     const two = parseInt(ins[coef.indexOf(2)], 16), carry = two & 128;
     return { links: [[`column ${c}`, ins.join(' ')], [`&times; matrix row ${r}`, ins.map((v, k) => `0${coef[k]}&middot;${v}`).join(' &oplus; ')],
                      ['multiply', prod.map(hx).join(' &oplus; ')], ['XOR', S[3][f]]],
-             note: `02&middot;${hx(two)}: ${bits(two)} shifted left is ${bits((two << 1) & 255)}${carry ? `; a 1 fell off, so &oplus; 00011011 = ${bits(dbl(two))}` : '; nothing fell off'} = ${hx(dbl(two))}. 03&middot;x is 02&middot;x &oplus; x.` }; }
+             note: `02&middot;${hx(two)}: ${bits(two)} shifted left is ${bits((two << 1) & 255)}${carry ? `; a 1 fell off, so &oplus; 00011011` : '; nothing fell off'} = ${hx(dbl(two))}. 03&middot;x is 02&middot;x &oplus; x.` }; }
   const a = S[3][f], k = RK[f];
   return { links: [['state byte', `${a} = ${bits(parseInt(a, 16))}`], ['&oplus; round key byte', `${k} = ${bits(parseInt(k, 16))}`], ['new byte', `${S[4][f]} = ${bits(parseInt(S[4][f], 16))}`]], note: 'XOR: a bit flips where the key bit is 1.' };
 }
