@@ -200,8 +200,8 @@ function drawA() {
 // --- B: a bench under grid and panel holds the arithmetic as a pipeline; a round track sits on top; key step is a ladder of 11 round keys ---
 function drawB() {
   $('bench').hidden = $('top').hidden = false;
-  // No track on key expansion steps: the list of round keys already shows the position. The row stays reserved so nothing moves.
-  $('top').innerHTML = `<div class="track" style="visibility:${isKey() ? 'hidden' : 'visible'}">${[...Array(11)].map((_, k) =>
+  // The track shows on every step: on key expansion it counts round keys, in the rounds it counts rounds.
+  $('top').innerHTML = `<div class="track">${[...Array(11)].map((_, k) =>
     `<span class="${k === 1 ? 'now' : k < 1 ? 'done' : ''}">${k}</span>`).join('')}</div>`;
   $('stage').innerHTML = isKey()
     ? `<div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
