@@ -129,12 +129,8 @@ const SBOX = (() => { const t = [], rotl = (x, n) => ((x << n) | (x >> (8 - n)))
        t[p] = v ^ rotl(v, 1) ^ rotl(v, 2) ^ rotl(v, 3) ^ rotl(v, 4) ^ 0x63; } while (p !== 1);
   t[0] = 0x63; return t; })();
 
-// TODO(human): multiply byte b by 2 in AES's field GF(2^8). Return a number 0..255.
-function xtime(b) {
-}
-const DBL0 = { 0xd4: 0xb3, 0xbf: 0x65, 0x5d: 0xba, 0x30: 0x60 };   // doubles for column 0 only, until xtime exists
-const dbl = b => xtime(b) ?? DBL0[b];
-const canFocus = i => STEPS[s].id !== 'mix' || i >> 2 === 0 || xtime(1) !== undefined;
+// Multiply byte b by 2 in AES's field GF(2^8): shift left, and if a 1 fell off the top, XOR with 0x1b.
+const dbl = b => ((b << 1) ^ (b & 0x80 ? 0x1b : 0)) & 0xff;
 
 const hx = n => n.toString(16).padStart(2, '0');
 const bits = n => n.toString(2).padStart(8, '0');
@@ -239,7 +235,7 @@ function setVariant(d) {
   try { history.replaceState(null, '', '?variant=' + variant); } catch {} // some previews forbid URL changes
   popped = -1; draw();
 }
-const go = n => { s = Math.max(0, Math.min(STEPS.length - 1, n)); if (!canFocus(f)) f = f % 4; draw(); };
+const go = n => { s = Math.max(0, Math.min(STEPS.length - 1, n)); draw(); };
 
 canvas.innerHTML = `<div class="F"><div class="wide" id="top"></div><div class="stage" id="stage"></div><div class="op" id="panel"></div><div class="wide bench" id="bench"></div>
   <div class="wide ctl"><div><span id="count"></span><progress id="prog" max="${STEPS.length - 1}"></progress></div>
@@ -249,7 +245,7 @@ $('rail').onclick = e => e.target.dataset.s && go(+e.target.dataset.s);
 canvas.onclick = e => {
   const a = e.target.dataset.act; if (a) return go(a === '0' ? 0 : s + +a);
   if (e.target.id === 'flip') { maths = !maths; return draw(); }
-  const c = e.target.closest('[data-i]'); if (c && canFocus(+c.dataset.i)) { f = +c.dataset.i; if (variant === 'C') maths = true; draw(); }
+  const c = e.target.closest('[data-i]'); if (c) { f = +c.dataset.i; if (variant === 'C') maths = true; draw(); }
 };
 document.onkeydown = e => { if (e.key === 'ArrowLeft') setVariant(-1); if (e.key === 'ArrowRight') setVariant(1); if (e.key === ' ') { e.preventDefault(); go(s + 1); } };
 setVariant(0);
