@@ -38,6 +38,7 @@
   .cell { position: relative; display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; font-size: 18px; cursor: pointer; }
   .cell small { position: absolute; bottom: 3px; font-size: 10px; color: #999; }
   .cell.f { outline: 3px solid #4a7bd0; }
+  .cell.src, .ladder span.src { background: #dde6f5; border-radius: 3px; }  /* what the focused element is built from */
   .chg .cell { animation: pop .5s; }
   @keyframes pop { from { transform: scale(1.3); background: #e0a400; } }
   .g.half { grid-template: repeat(4, 30px) / repeat(4, 30px); gap: 3px; }
@@ -172,14 +173,16 @@ function work(full) {
 const chain = (cls, full) => { const w = work(full);
   return `<div class="chain ${cls}">${w.links.map(([t, v]) => `<div class="lnk"><small>${t}</small><b>${v}</b></div>`).join('')}</div><p class="note" style="margin-top:8px">${w.note}</p>`; };
 
-const grid = (vals, sub = () => '', cls = '', hi = i => i === f) =>
-  `<div class="g ${cls}">${vals.map((v, i) => `<div class="cell ${hi(i) ? 'f' : ''}" data-i="${i}"><b>${v}</b><small>${sub(i)}</small></div>`).join('')}</div>`;
+// In a key step: is word c of round key k an input to the focused word of round key 1?
+const keySrc = (k, c) => { const fc = f >> 2; return k === 0 ? c === fc || (fc === 0 && c === 3) : fc > 0 && c === fc - 1; };
+const grid = (vals, sub = () => '', cls = '', hi = i => i === f, src = () => false) =>
+  `<div class="g ${cls}">${vals.map((v, i) => `<div class="cell ${hi(i) ? 'f' : src(i) ? 'src' : ''}" data-i="${i}"><b>${v}</b><small>${sub(i)}</small></div>`).join('')}</div>`;
 
 // The decided layout's grid: one grid, values change in place, one small line per cell.
 function mainGrid() {
   const id = STEPS[s].id, pop = popped !== s ? 'chg' : '';
   if (id === 'key') return grid(RK, i => 'was ' + K0[i], pop, i => i >> 2 === f >> 2);
-  return grid(S[s], i => id === 'add' ? `${S[3][i]} &oplus; ${RK[i]}` : id === 'shift' ? '' : 'was ' + S[s - 1][i], pop);
+  return grid(S[s], i => id === 'add' ? `${S[3][i]} &oplus; ${RK[i]}` : id === 'shift' ? '' : 'was ' + S[s - 1][i], pop, undefined, i => id === 'mix' && i >> 2 === f >> 2);
 }
 const isKey = () => STEPS[s].id === 'key';
 const text = why => `<h3>${STEPS[s].name}</h3><p>${STEPS[s].cap}</p>${why ? `<p class="note">${STEPS[s].why}</p>` : ''}`;
@@ -200,7 +203,7 @@ function drawB() {
     `<span class="${isKey() ? (k < 1 ? 'done' : k === 1 ? 'now' : '') : (k === 1 ? 'now' : k < 1 ? 'done' : '')}">${k}</span>`).join('')}</div>`;
   $('stage').innerHTML = isKey()
     ? `<h4>Round keys 0 to 10</h4><div class="ladder">${[...Array(11)].map((_, k) => `<div class="${k === 0 ? 'done' : k === 1 ? 'now' : ''}"><i>${k}</i>${
-        [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
+        [0, 1, 2, 3].map(c => `<span data-i="${c * 4}" class="${k === 1 && c === f >> 2 ? 'f' : keySrc(k, c) ? 'src' : ''}">${k > 1 ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : word(k ? RK : K0, c).replaceAll(' ', '')}</span>`).join('')}</div>`).join('')}</div>`
     : `<h4>State</h4>${mainGrid()}`;
   $('panel').innerHTML = text(true);
   $('bench').innerHTML = `<div class="tag" style="margin-bottom:6px">${focusName()}</div>${chain('h')}`;
@@ -211,7 +214,7 @@ function drawC() {
   $('top').innerHTML = $('bench').innerHTML = ''; $('bench').hidden = $('top').hidden = true;
   const btn = `<button id="flip">${maths ? 'Back to the grid' : 'Show the maths'}</button>`;
   $('stage').innerHTML = maths ? `<h4><span>${focusName()}</span>${btn}</h4>${chain('big', true)}`
-    : isKey() ? `<h4><span>Round key 0 &rarr; round key 1</span>${btn}</h4><div class="pair"><div class="gw">${grid(K0, undefined, 'half', i => i >> 2 === f >> 2)}round key 0</div>&rarr;<div class="gw">${grid(RK, undefined, 'half ' + (popped !== s ? 'chg' : ''), i => i >> 2 === f >> 2)}round key 1</div></div>`
+    : isKey() ? `<h4><span>Round key 0 &rarr; round key 1</span>${btn}</h4><div class="pair"><div class="gw">${grid(K0, undefined, 'half', () => false, i => keySrc(0, i >> 2))}round key 0</div>&rarr;<div class="gw">${grid(RK, undefined, 'half ' + (popped !== s ? 'chg' : ''), i => i >> 2 === f >> 2, i => keySrc(1, i >> 2))}round key 1</div></div>`
     : `<h4><span>State</span>${btn}</h4>${mainGrid()}`;
   $('panel').innerHTML = text(true);
 }
