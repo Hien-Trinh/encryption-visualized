@@ -263,7 +263,7 @@ function render() {
   $('canvas').innerHTML = `<div class="F"><div class="stage">${{ A: stageA, B: stageB, C: stageC }[variant](st)}</div>
     <div class="op"><h3>${st.name}</h3><p>${st.cap}</p>${panel}</div>
     <div class="ctl wide"><span>${s + 1} of ${STEPS.length}</span><progress max="${STEPS.length - 1}" value="${s}"></progress>
-    <div><button id="back">Back</button><button class="main" id="step">Step</button><button id="reset">Reset</button></div></div></div>`;
+    <div><button id="back">&laquo; Back</button><button class="main" id="step">Step &raquo;</button><button id="reset">Reset</button></div></div></div>`;
   $('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
   animate(st);
   $('back').onclick = () => go(s - 1); $('step').onclick = () => go(s + 1); $('reset').onclick = () => go(0);
