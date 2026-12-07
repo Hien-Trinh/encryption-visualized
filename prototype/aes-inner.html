@@ -38,6 +38,7 @@
   .g { display: grid; grid-template: repeat(4, 72px) / repeat(4, 72px); grid-auto-flow: column; gap: 8px; }
   .cell { position: relative; display: grid; place-items: center; background: #fff; border: 1px solid #bbb; border-radius: 4px; font-size: 18px; cursor: pointer; }
   .cell small { position: absolute; bottom: 3px; font-size: 10px; color: #999; }
+  .g { position: relative; } .g.slide { clip-path: inset(-1px); } .cell.ghost { position: absolute; width: 72px; height: 72px; }
   .cell.f { outline: 3px solid #4a7bd0; }
   .cell.src, .ladder span.src { background: #dde6f5; border-radius: 3px; }  /* what the focused element is built from */
   .chg .cell { animation: pop .5s; }
@@ -229,11 +230,15 @@ function drawD() {
 
 function draw() {
   ({ A: drawA, B: drawB, C: drawC, D: drawD })[variant]();
-  // ShiftRows: each cell starts at the column it came from and slides to where it is now (it crosses the grid instead of wrapping: rough edge).
-  if (STEPS[s].id === 'shift' && popped !== s) { const cells = [...document.querySelectorAll('#stage .g:not(.half) .cell')];
-    cells.forEach((el, i) => { const r = i % 4, c = i >> 2; el.style.transform = `translateX(${(((c + r) % 4) - c) * 80}px)`; });
-    void canvas.offsetWidth;
-    cells.forEach(el => { el.style.transition = 'transform .6s'; el.style.transform = ''; }); }
+  // ShiftRows: every cell in row r slides left r columns. A cell that leaves the left edge comes back in from the right:
+  // the real cell starts off the right edge, and a ghost copy slides out to the left. The grid is clipped while it runs.
+  const g = document.querySelector('#stage .g:not(.half)');
+  if (g && STEPS[s].id === 'shift' && popped !== s) { const cells = [...g.children]; g.classList.add('slide');
+    cells.slice().forEach((el, i) => { const r = i % 4, c = i >> 2, oc = (c + r) % 4; el.style.transform = `translateX(${r * 80}px)`;
+      if (oc < c) { const gh = el.cloneNode(true); gh.className = 'cell ghost'; gh.style.cssText = `left:${oc * 80}px;top:${r * 80}px`; gh.dataset.to = -r * 80; g.append(gh); cells.push(gh); } });
+    void g.offsetWidth;
+    cells.forEach(el => { el.style.transition = 'transform .6s'; el.style.transform = el.dataset.to ? `translateX(${el.dataset.to}px)` : ''; });
+    setTimeout(() => { g.classList.remove('slide'); g.querySelectorAll('.ghost').forEach(x => x.remove()); }, 650); }
   popped = s;
   $('count').textContent = `${s + 1} of ${STEPS.length}`; $('prog').value = s;
   $('rail').innerHTML = STEPS.map((o, k) => `${k === 0 || STEPS[k - 1].group !== o.group ? `<h5>${o.group}</h5>` : ''}<div class="${k === s ? 'on' : ''}" data-s="${k}">${o.name}</div>`).join('');
