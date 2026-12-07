@@ -179,8 +179,8 @@ function work(st) {
     const [b, e, m] = st.pow.map(k => v[k]); let r = 1;
     rows = [[`${lab(st.fresh)} = ${b}^${e} mod ${m}`, `${e} in binary is ${e.toString(2)}`]];
     for (const bit of e.toString(2)) { const sq = r * r % m, out = bit === '1' ? sq * b % m : sq;
-      rows.push([bit === '1' ? `${r}² × ${b} mod ${m} = ${out}` : `${r}² mod ${m} = ${out}`, bit === '1' ? 'bit 1: square, multiply' : 'bit 0: square']); r = out; }
-    note = 'Square-and-multiply: one line per bit of the exponent. A real exponent has 2048 bits or more.';
+      rows.push([bit === '1' ? `${r}² × ${b} mod ${m} = ${out}` : `${r}² mod ${m} = ${out}`, 'bit ' + bit]); r = out; }
+    note = 'Square-and-multiply: one line per bit of the exponent. Every bit squares; a 1 bit also multiplies. A real exponent has 2048 bits or more.';
   } else if (st.euclid) {
     const eu = euclid(v.e, v.phi);
     rows = [...eu.rows.slice(0, -1), [`1 = ${(1 - eu.t * v.e) / v.phi} × ${v.phi} − ${-eu.t} × ${v.e}`, 'work back up'], [`d = ${eu.t} mod ${v.phi} = ${eu.d}`, '']];
