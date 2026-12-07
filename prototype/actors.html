@@ -1,0 +1,219 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE: Actors at Low level</title>
+<!--
+  PROTOTYPE, throwaway, never merged.
+  Question: how is one Low level step of a Primitive with Actors (RSA, Diffie-Hellman) drawn in the fixed frame:
+  where each Actor's values sit, how a value crossing the channel moves, what Eve sees, where the modular arithmetic goes.
+  Three variants on one page, switchable via ?variant=A|B|C and the bottom bar (arrow keys too).
+  Six steps only: four from Diffie-Hellman, two from RSA. Values are the Default examples, computed live.
+  Grey wireframe on purpose: visual identity is a separate decision.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; background: #f4f4f4;
+         display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  header { display: flex; gap: 16px; padding: 8px 16px; background: #ddd; color: #666; }
+  header b { color: #222; } header span:last-child { margin-left: auto; }
+  main { display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+  #rail { background: #e9e9e9; padding: 12px; }
+  #rail h5 { margin: 10px 0 4px; color: #777; font-weight: 500; }
+  #rail div { padding: 6px 8px 6px 16px; border-radius: 4px; cursor: pointer; }
+  #rail .on { background: #222; color: #fff; }
+  #canvas { padding: 24px 24px 72px; overflow: auto; display: grid; place-items: center; }
+  .chip, .work, .big, .seq { font-family: ui-monospace, Menlo, monospace; }
+
+  /* fixed frame: stage + equal panel, controls under both (same as the AES decision) */
+  .F { display: grid; grid-template-columns: 312px 312px; gap: 16px 32px; }
+  .F > .wide { grid-column: 1 / -1; }
+  .stage, .op { width: 312px; height: 312px; overflow: hidden; }
+  .op { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 14px 16px; }
+  .op h3 { margin: 0 0 6px; } .op p { margin: 0 0 8px; }
+  .note { color: #777; font-size: 12px; }
+  h4 { margin: 0 0 6px; font-weight: 500; color: #666; font-size: 12px; text-align: center; }
+
+  .chip { display: block; padding: 3px 6px; margin-bottom: 4px; border: 1px solid #bbb; border-radius: 4px; background: #fff; font-size: 12px; white-space: nowrap; }
+  .chip.priv { background: #222; color: #fff; border-color: #222; }
+  .chip.fresh { animation: pop .5s; outline: 3px solid #e0a400; }
+  .chip.fly { animation: fly .9s both; outline: 3px solid #e0a400; }
+  @keyframes pop { from { transform: scale(1.3); } }
+  @keyframes fly { from { transform: translateX(var(--dx)); opacity: .2; } }
+  @media (prefers-reduced-motion: reduce) { .chip { animation: none !important; } }
+
+  /* worked example rows */
+  .work div { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; border-top: 1px dashed #ddd; font-size: 12px; }
+  .work small { color: #777; }
+
+  /* A: two Actor columns with the public channel between them */
+  .A { display: grid; grid-template-columns: 96px 96px 96px; gap: 12px; height: 100%; }
+  .A > div { border-radius: 6px; padding: 8px 6px; }
+  .A .col { background: #fff; border: 1px solid #ccc; }
+  .A .chan { background: repeating-linear-gradient(135deg, #e4e4e4 0 8px, #ececec 8px 16px); border: 1px dashed #999; display: flex; flex-direction: column; }
+  .A .eve { margin-top: auto; text-align: center; font-size: 11px; color: #555; }
+
+  /* B: sequence chart, time runs down */
+  .seq { display: grid; grid-template-rows: 22px repeat(15, 19px); font-size: 11px; }
+  .seq > div { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; text-align: center; color: #222; padding: 0 2px; border-radius: 3px; }
+  .seq .hd { font-family: system-ui; color: #666; border-bottom: 1px solid #bbb; border-radius: 0; }
+  .seq .later { visibility: hidden; }
+  .seq .now { background: #fff; outline: 2px solid #222; animation: pop .5s; }
+  .seq .p { background: #222; color: #fff; border-radius: 3px; padding: 0 4px; justify-self: center; }
+  .seq .msg { grid-column: 1 / -1; display: flex; align-items: center; gap: 4px; padding: 0 24px; }
+  .seq .msg::before, .seq .msg::after { content: ''; flex: 1; border-top: 1px solid #222; }
+
+  /* C: one Actor's desk at a time, arithmetic on the stage */
+  .C { display: grid; grid-template-rows: auto auto auto 1fr; gap: 8px; height: 100%; }
+  .C .who { display: flex; gap: 6px; font-size: 11px; }
+  .C .who span { flex: 1; padding: 4px 6px; border: 1px solid #bbb; border-radius: 999px; text-align: center; color: #666; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .C .who .on { background: #222; color: #fff; border-color: #222; flex: 0 0 auto; }
+  .C .desk { display: flex; flex-wrap: wrap; gap: 4px; } .C .desk .chip { margin: 0; }
+  .C .big { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 8px; text-align: center; }
+  .C .big small { display: block; color: #777; font-size: 12px; } .C .big b { font-size: 20px; font-weight: 500; }
+
+  .ctl { display: grid; gap: 10px; justify-items: center; font-variant-numeric: tabular-nums; }
+  .ctl progress { width: 300px; accent-color: #222; } .ctl div { display: flex; gap: 14px; align-items: center; }
+  .ctl button { padding: 8px 18px; border-radius: 999px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  .ctl button.main { padding: 12px 28px; background: #222; color: #fff; font-size: 16px; }
+
+  /* prototype switcher: not part of the design */
+  #sw { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #111; color: #fff;
+        border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 16px #0006; }
+  #sw button { background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
+</style>
+
+<header id="tabs"></header>
+<main><nav id="rail"></nav><section id="canvas"></section></main>
+<div id="sw"><button id="prev">&larr;</button><span id="vlabel"></span><button id="next">&rarr;</button></div>
+
+<script>
+// ---- values: the Default examples, computed live ----
+const modpow = (b, e, m) => { let r = 1; b %= m; for (; e > 0; e = Math.floor(e / 2)) { if (e % 2) r = r * b % m; b = b * b % m; } return r; };
+function euclid(e, phi) {   // rows of the division chain, plus the inverse of e
+  const rows = []; let [r0, r1, t0, t1] = [phi, e, 0, 1];
+  while (r1) { const q = Math.floor(r0 / r1); rows.push([`${r0} = ${q} × ${r1} + ${r0 - q * r1}`, '']); [r0, r1, t0, t1] = [r1, r0 - q * r1, t1, t0 - q * t1]; }
+  return { rows, t: t0, d: ((t0 % phi) + phi) % phi };
+}
+const V = { DH: { p: 23, g: 5, a: 6, b: 15 }, RSA: { p: 61, q: 53, e: 17, m: 65 } };
+{ const d = V.DH; d.A = modpow(d.g, d.a, d.p); d.B = modpow(d.g, d.b, d.p); d.s = modpow(d.B, d.a, d.p); }
+{ const r = V.RSA; r.n = r.p * r.q; r.phi = (r.p - 1) * (r.q - 1); r.d = euclid(r.e, r.phi).d; r.c = modpow(r.m, r.e, r.n); r.s = modpow(r.m, r.d, r.n); }
+const PRIV = { DH: ['a', 'b', 's'], RSA: ['p', 'q', 'phi', 'd', 'm'] };
+const lab = k => k === 'phi' ? 'φ' : k;
+
+// ---- six demo steps. `row` is the step's place in the full Run (used by B). hold = who holds what AFTER the step. ----
+const STEPS = [
+  { t: 'DH', row: 1, name: 'Alice picks a', who: 'Alice', fresh: 'a',
+    cap: 'Alice picks a private number a. It never leaves her side.',
+    why: 'Everything Alice sends later is built from a, but a itself is never sent.',
+    hold: { Alice: ['a'], Bob: [], pub: ['p', 'g'] } },
+  { t: 'DH', row: 3, name: 'A = gᵃ mod p', who: 'Alice', fresh: 'A', pow: ['g', 'a', 'p'],
+    cap: 'Alice raises g to her private a and keeps only the remainder after dividing by p.',
+    why: 'Going from a to A is quick. Going back from A to a is the hard problem that protects her.',
+    hold: { Alice: ['a', 'A'], Bob: ['b'], pub: ['p', 'g'] } },
+  { t: 'DH', row: 5, name: 'Alice sends A', who: 'Alice', sent: 'A', to: 'Bob',
+    cap: 'A crosses the public channel to Bob. Eve copies it on the way.',
+    why: 'A is safe to show: it hides a behind the hard problem.',
+    hold: { Alice: ['a', 'A'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A'] } },
+  { t: 'DH', row: 7, name: 'Alice combines: Bᵃ mod p', who: 'Alice', fresh: 's', pow: ['B', 'a', 'p'],
+    cap: 'Alice raises Bob\'s public B to her private a. The result is the shared secret.',
+    why: 'Bob gets the same number from Aᵇ, because (gᵇ)ᵃ = (gᵃ)ᵇ. Eve has neither a nor b.',
+    hold: { Alice: ['a', 'A', 'B', 's'], Bob: ['b', 'B', 'A'], pub: ['p', 'g', 'A', 'B'] } },
+  { t: 'RSA', row: 5, name: 'Alice finds d', who: 'Alice', fresh: 'd', euclid: true,
+    cap: 'Alice finds the number d that undoes e: d × e leaves remainder 1 when divided by φ.',
+    why: 'd is the private key. Finding it needs φ, and φ needs the two primes only Alice knows.',
+    hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd'], Bob: ['m'], pub: [] } },
+  { t: 'RSA', row: 8, name: 'Bob sends c', who: 'Bob', sent: 'c', to: 'Alice',
+    cap: 'The ciphertext c crosses the public channel to Alice. Eve copies it on the way.',
+    why: 'Eve now has n, e and c. Without d she cannot turn c back into m.',
+    hold: { Alice: ['p', 'q', 'n', 'phi', 'e', 'd', 'c'], Bob: ['m', 'n', 'e', 'c'], pub: ['n', 'e', 'c'] } },
+];
+// The full Run as short rows, for B. [who, text] where who is Alice | Bob | pub | AB | BA (a message).
+const RUN = {
+  DH: v => [['pub', `p = ${v.p}, g = ${v.g}`], ['Alice', `a = ${v.a}`, 1], ['Bob', `b = ${v.b}`, 1], ['Alice', `A = ${v.A}`], ['Bob', `B = ${v.B}`],
+    ['AB', `A = ${v.A}`], ['BA', `B = ${v.B}`], ['Alice', `s = ${v.s}`, 1], ['Bob', `s = ${v.s}`, 1], ['pub', 'secrets match'],
+    ['pub', 'Eve holds p g A B'], ['pub', 'Eve must solve gᵃ = A'], ['pub', 'result']],
+  RSA: v => [['Alice', `p = ${v.p}, q = ${v.q}`, 1], ['Bob', `m = ${v.m}`, 1], ['Alice', `n = ${v.n}`], ['Alice', `φ = ${v.phi}`, 1], ['Alice', `e = ${v.e}`],
+    ['Alice', `d = ${v.d}`, 1], ['AB', `n = ${v.n}, e = ${v.e}`], ['Bob', `c = ${v.c}`], ['BA', `c = ${v.c}`], ['Alice', `m = ${v.m}`, 1],
+    ['Alice', `s = ${v.s}`], ['AB', `m = ${v.m}, s = ${v.s}`], ['Bob', `sᵉ mod n = ${v.m}`], ['Bob', `${v.m} = ${v.m} ✓`], ['pub', 'result']],
+};
+const VARIANTS = { A: 'PICKED: two columns and a channel', B: 'Sequence chart', C: 'One Actor\'s desk' };
+
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
+let s = 0;
+
+const chip = (t, k, cls = '', dx = 0) =>
+  `<span class="chip ${PRIV[t].includes(k) ? 'priv' : ''} ${cls}" style="--dx:${dx}px">${lab(k)} = ${V[t][k]}</span>`;
+
+// The modular arithmetic of a step, as rows. Shared data; each variant decides where it goes.
+function work(st) {
+  const v = V[st.t]; let rows = [], note = '';
+  if (st.pow) {
+    const [b, e, m] = st.pow.map(k => v[k]); let r = 1;
+    rows = [[`${lab(st.fresh)} = ${b}^${e} mod ${m}`, `${e} in binary is ${e.toString(2)}`]];
+    for (const bit of e.toString(2)) { const sq = r * r % m, out = bit === '1' ? sq * b % m : sq;
+      rows.push([bit === '1' ? `${r}² × ${b} mod ${m} = ${out}` : `${r}² mod ${m} = ${out}`, bit === '1' ? 'bit 1: square, multiply' : 'bit 0: square']); r = out; }
+    note = 'Square-and-multiply: one line per bit of the exponent. A real exponent has 2048 bits or more.';
+  } else if (st.euclid) {
+    const eu = euclid(v.e, v.phi);
+    rows = [...eu.rows.slice(0, -1), [`1 = ${(1 - eu.t * v.e) / v.phi} × ${v.phi} − ${-eu.t} × ${v.e}`, 'work back up'], [`d = ${eu.t} mod ${v.phi} = ${eu.d}`, '']];
+    note = 'Extended Euclid: divide until the remainder is 1, then work back up.';
+  }
+  return { html: rows.length ? `<div class="work">${rows.map(([a, b]) => `<div><span>${a}</span><small>${b}</small></div>`).join('')}</div>` : '', note };
+}
+const eveLine = st => `Eve has: ${st.hold.pub.length ? st.hold.pub.map(k => `${lab(k)} = ${V[st.t][k]}`).join(', ') : 'nothing yet'}`;
+
+// ---- A: Alice column, public channel, Bob column ----
+function stageA(st) {
+  const from = st.who === 'Alice' ? -1 : 1;   // direction a sent chip arrives from
+  const col = (who, hops) => st.hold[who].map(k => chip(st.t, k,
+    k === st.fresh && who === st.who ? 'fresh' : k === st.sent && who !== st.who ? 'fly' : '', from * 108 * hops)).join('');
+  return `<div class="A"><div class="col"><h4>Alice</h4>${col('Alice', 2)}</div>
+    <div class="chan"><h4>Public channel</h4>${col('pub', 1)}<div class="eve">👁 Eve sees<br>everything here</div></div>
+    <div class="col"><h4>Bob</h4>${col('Bob', 2)}</div></div>`;
+}
+// ---- B: sequence chart of the whole Run so far ----
+function stageB(st) {
+  const cell = (txt, p) => `<span${p ? ' class="p"' : ''}>${txt}</span>`;
+  const rows = RUN[st.t](V[st.t]).map(([who, txt, p], i) => {
+    const cls = i > st.row ? 'later' : i === st.row ? 'now' : '';
+    if (who === 'AB' || who === 'BA') return `<div class="${cls}"><span class="msg">${who === 'BA' ? '◀ ' : ''}${txt}${who === 'AB' ? ' ▶' : ''}</span></div>`;
+    return `<div class="${cls}">${who === 'Alice' ? cell(txt, p) : '<span></span>'}${who === 'pub' ? cell(txt) : '<span></span>'}${who === 'Bob' ? cell(txt, p) : '<span></span>'}</div>`;
+  });
+  return `<div class="seq"><div class="hd"><span>Alice</span><span>👁 Eve (channel)</span><span>Bob</span></div>${rows.join('')}</div>`;
+}
+// ---- C: the acting Actor's desk, with the arithmetic on the stage ----
+function stageC(st) {
+  const v = V[st.t], k = st.fresh || st.sent;
+  const others = ['Alice', 'Bob'].filter(w => w !== st.who).map(w => `<span>${w} · ${st.hold[w].length} value${st.hold[w].length === 1 ? '' : 's'}</span>`).join('');
+  const sub = st.pow ? `${v[st.pow[0]]}^${v[st.pow[1]]} mod ${v[st.pow[2]]}` : st.euclid ? `${v.d} × ${v.e} mod ${v.phi} = 1`
+    : st.sent ? `→ ${st.to}, over the public channel` : 'picked at random, kept private';
+  return `<div class="C"><div class="who"><span class="on">${st.who}'s desk</span>${others}<span>👁 Eve · ${st.hold.pub.map(lab).join(' ') || 'nothing'}</span></div>
+    <div class="desk">${st.hold[st.who].map(x => chip(st.t, x, x === k ? 'fresh' : '')).join('')}</div>
+    <div class="big"><b>${lab(k)} = ${v[k]}</b><small>${sub}</small></div>${work(st).html}</div>`;
+}
+
+function render() {
+  const st = STEPS[s], w = work(st);
+  $('tabs').innerHTML = ['AES', 'RSA', 'Diffie-Hellman', 'SHA-256', 'HTTPS'].map(n =>
+    (n === 'RSA') === (st.t === 'RSA') && (n === 'RSA' || n === 'Diffie-Hellman') ? `<b>${n}</b>` : `<span>${n}</span>`).join('') + '<span>High level | <b>Low level</b></span>';
+  $('rail').innerHTML = STEPS.map((x, i) => `${i && STEPS[i - 1].t === x.t ? '' : `<h5>${x.t === 'DH' ? 'Diffie-Hellman' : 'RSA'}</h5>`}<div class="${i === s ? 'on' : ''}" data-i="${i}">${x.name}</div>`).join('');
+  // A and B: arithmetic in the panel (as in AES), Eve's holdings when there is none. C: arithmetic on the stage, so the panel keeps the "why" line.
+  const panel = variant === 'C' ? `<p>${st.why}</p><p class="note">${eveLine(st)}</p><p class="note">${w.note}</p>`
+    : (w.html || `<p class="note">${eveLine(st)}</p>`) + `<p class="note" style="margin-top:8px">${w.note}</p>`;
+  $('canvas').innerHTML = `<div class="F"><div class="stage">${{ A: stageA, B: stageB, C: stageC }[variant](st)}</div>
+    <div class="op"><h3>${st.name}</h3><p>${st.cap}</p>${panel}</div>
+    <div class="ctl wide"><span>${s + 1} of ${STEPS.length}</span><progress max="${STEPS.length - 1}" value="${s}"></progress>
+    <div><button id="back">Back</button><button class="main" id="step">Step</button><button id="reset">Reset</button></div></div></div>`;
+  $('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
+  $('back').onclick = () => go(s - 1); $('step').onclick = () => go(s + 1); $('reset').onclick = () => go(0);
+}
+const go = i => { s = Math.max(0, Math.min(STEPS.length - 1, i)); render(); };
+function cycle(d) { const ks = Object.keys(VARIANTS); variant = ks[(ks.indexOf(variant) + d + ks.length) % ks.length];
+  try { history.replaceState(null, '', '?variant=' + variant); } catch {}  // throws in a data: preview
+  render(); }
+$('rail').onclick = e => e.target.dataset.i && go(+e.target.dataset.i);
+$('prev').onclick = () => cycle(-1); $('next').onclick = () => cycle(1);
+addEventListener('keydown', e => { if (e.key === 'ArrowLeft') cycle(-1); if (e.key === 'ArrowRight') cycle(1); });
+render();
+</script>
