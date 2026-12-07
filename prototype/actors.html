@@ -32,18 +32,20 @@
   .note { color: #777; font-size: 12px; }
   h4 { margin: 0 0 6px; font-weight: 500; color: #666; font-size: 12px; text-align: center; }
 
-  .chip { display: block; padding: 3px 6px; margin-bottom: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; font-size: 12px; white-space: nowrap; text-align: center; }
+  .chip { display: block; padding: 3px 2px; margin-bottom: 6px; border: 1px solid #bbb; border-radius: 4px; background: #fff; font-size: 12px; white-space: nowrap; }
   .chip.priv { background: #222; color: #fff; border-color: #222; }
   .chip.fresh { animation: pop .5s; outline: 3px solid #e0a400; }
   @keyframes pop { from { transform: scale(1.3); } }
   /* A: same motion rules as the AES prototype. Each kind of step has its own motion; a value travels from where it came from. */
-  .chip b { font-weight: inherit; display: block; }
+  /* the "=" sits at the chip's centre: name right-aligned before it, value left-aligned after it, so the "=" signs line up down a column */
+  .chip b, .fly b { font-weight: inherit; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: .4ch; width: 100%; }
+  .chip i, .fly i { font-style: normal; } .chip i:first-child, .fly i:first-child { text-align: right; }
   .chip.f { outline: 2px solid #222; outline-offset: 2px; }                      /* the value this step produces or delivers */
   .chip.src { background: #d9d9d9; } .chip.priv.src { background: #666; border-color: #666; }   /* what it is built from: quieter than the focus */
   .chip.roll { overflow: hidden; } .chip.roll b { animation: rollin .35s both; }  /* pick: a value with no source rolls in */
   .chip.wait { animation: vin .01s both var(--t); }                              /* compute and send: the chip shows when its flying copy lands */
   .work.an div { animation: vin .25s both calc(var(--r) * .25s); }               /* compute: the worked example builds row by row, in order */
-  .fly { position: fixed; z-index: 5; display: grid; place-items: center; background: #222; color: #fff; border-radius: 4px; font: 12px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; overflow: hidden; }
+  .fly { position: fixed; z-index: 5; display: grid; place-items: center; background: #222; color: #fff; border-radius: 4px; font: 12px ui-monospace, Menlo, monospace; pointer-events: none; white-space: nowrap; overflow: hidden; padding: 0 3px; box-sizing: border-box; }
   @keyframes rollin { from { transform: translateY(100%); opacity: 0; } } @keyframes vin { from { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .chip, .chip b, .work div { animation: none !important; } }
 
@@ -53,7 +55,7 @@
 
   /* A: two Actor columns with the public channel between them */
   .A { display: grid; grid-template-columns: 96px 96px 96px; gap: 12px; height: 100%; }
-  .A > div { border-radius: 6px; padding: 8px 10px; }
+  .A > div { border-radius: 6px; padding: 8px; }
   .A .col { background: #fff; border: 1px solid #ccc; }
   .A .chan { background: repeating-linear-gradient(135deg, #e4e4e4 0 8px, #ececec 8px 16px); border: 1px dashed #999; display: flex; flex-direction: column; }
   .A .eve { margin-top: auto; text-align: center; font-size: 11px; color: #555; }
@@ -170,7 +172,7 @@ let variant = VARIANTS[q.get('variant')] ? q.get('variant') : 'A';
 let s = 0;
 
 const chip = (t, k, cls = '', who = '') =>
-  `<span class="chip ${PRIV[t].includes(k) ? 'priv' : ''} ${cls}" data-w="${who}" data-k="${k}"><b>${lab(k)} = ${V[t][k]}</b></span>`;
+  `<span class="chip ${PRIV[t].includes(k) ? 'priv' : ''} ${cls}" data-w="${who}" data-k="${k}"><b><i>${lab(k)}</i><i>=</i><i>${V[t][k]}</i></b></span>`;
 
 // The modular arithmetic of a step, as rows. Shared data; each variant decides where it goes.
 function work(st) {
@@ -202,9 +204,9 @@ function stageA(st) {
     <div class="col"><h4>Bob</h4>${col('Bob')}</div></div>`;
 }
 // A small dark copy of `from` travels to `to`: shows where a value came from. (Same helper as the AES prototype.)
-function fly(from, to, delay = 0, text = from.textContent) {
+function fly(from, to, delay = 0, html = from.innerHTML) {
   const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), g = document.createElement('div');
-  g.className = 'fly'; g.textContent = text;
+  g.className = 'fly'; g.innerHTML = html;
   // The copy changes size on the way, so it arrives already the shape of the chip it lands on.
   const box = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
   Object.assign(g.style, box(a)); document.body.append(g);
@@ -223,7 +225,7 @@ function animate(st) {
     fly(a, c, 0); wait(c, 510); fly(c, b, 600); wait(b, 1110); }
   else if (st.pow || st.euclid) { const box = document.querySelector('.op .work'), rows = [...box.children], el = q(st.who, st.fresh), t = rows.length * 250;
     box.classList.add('an'); rows.forEach((r, i) => r.style.setProperty('--r', i));
-    fly(rows.at(-1).firstChild, el, t, el.textContent); wait(el, t + 510); }
+    fly(rows.at(-1).firstChild, el, t, el.innerHTML); wait(el, t + 510); }
   else q(st.who, st.fresh).classList.add('roll');
 }
 // ---- B: sequence chart of the whole Run so far ----
