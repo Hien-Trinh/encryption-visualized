@@ -181,7 +181,7 @@ const grid = (vals, sub = () => '', cls = '', hi = i => i === f, src = () => fal
 
 // The decided layout's grid: one grid, values change in place, one small line per cell.
 function mainGrid() {
-  const id = STEPS[s].id, pop = popped !== s ? 'chg' : '';
+  const id = STEPS[s].id, pop = popped !== s && id !== 'shift' ? 'chg' : '';   // ShiftRows slides instead of popping
   if (id === 'key') return grid(RK, i => 'was ' + K0[i], pop, i => i >> 2 === f >> 2);
   return grid(S[s], i => id === 'add' ? `${S[3][i]} &oplus; ${RK[i]}` : id === 'shift' ? '' : 'was ' + S[s - 1][i], pop, undefined, i => id === 'mix' && i >> 2 === f >> 2);
 }
@@ -229,6 +229,11 @@ function drawD() {
 
 function draw() {
   ({ A: drawA, B: drawB, C: drawC, D: drawD })[variant]();
+  // ShiftRows: each cell starts at the column it came from and slides to where it is now (it crosses the grid instead of wrapping: rough edge).
+  if (STEPS[s].id === 'shift' && popped !== s) { const cells = [...document.querySelectorAll('#stage .g:not(.half) .cell')];
+    cells.forEach((el, i) => { const r = i % 4, c = i >> 2; el.style.transform = `translateX(${(((c + r) % 4) - c) * 80}px)`; });
+    void canvas.offsetWidth;
+    cells.forEach(el => { el.style.transition = 'transform .6s'; el.style.transform = ''; }); }
   popped = s;
   $('count').textContent = `${s + 1} of ${STEPS.length}`; $('prog').value = s;
   $('rail').innerHTML = STEPS.map((o, k) => `${k === 0 || STEPS[k - 1].group !== o.group ? `<h5>${o.group}</h5>` : ''}<div class="${k === s ? 'on' : ''}" data-s="${k}">${o.name}</div>`).join('');
