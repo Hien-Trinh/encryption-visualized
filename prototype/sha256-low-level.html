@@ -1,0 +1,252 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PROTOTYPE: SHA-256 Low level</title>
+<!--
+  PROTOTYPE, throwaway, never merged.
+  Question: how is one SHA-256 schedule step and one compression round drawn in the fixed frame
+  (stage + equal explanation panel + playback): what the stage shows for the 64 schedule words and
+  the eight working words a to h, where the rotations, Ch, Maj and additions go, and how position
+  across 64 rounds is shown?
+  Three variants on one page, switchable via ?variant=A|B|C and the bottom bar. D is the combination the owner picked.
+  Six steps only: W[16], W[17], W[40], then rounds 0, 1 and 40. Values computed live for the message "abc".
+  Grey wireframe on purpose: visual identity is a separate decision. Motion is rough: one flying mark and a slide.
+-->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: #222; background: #f4f4f4;
+         display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+  header { display: flex; gap: 16px; padding: 8px 16px; background: #ddd; color: #666; }
+  header b { color: #222; } header span:last-child { margin-left: auto; }
+  main { display: grid; grid-template-columns: 200px 1fr; min-height: 0; }
+  #rail { background: #e9e9e9; padding: 12px; }
+  #rail h5 { margin: 10px 0 4px; color: #777; font-weight: 500; }
+  #rail div { padding: 6px 8px 6px 16px; border-radius: 4px; cursor: pointer; }
+  #rail .on { background: #222; color: #fff; }
+  #canvas { padding: 24px 24px 72px; overflow: auto; display: grid; place-items: center; }
+  #stage, .chain b, .bits, .fly, .track { font-family: ui-monospace, Menlo, monospace; }
+
+  /* fixed frame, as decided for AES: track row, stage + panel, controls under both */
+  .F { display: grid; grid-template-columns: 312px 312px; gap: 16px 32px; }
+  .F > .wide { grid-column: 1 / -1; }
+  #stage, .op { width: 312px; height: 312px; }
+  #stage { position: relative; font-size: 11px; }
+  .op { background: #fff; border: 1px solid #ccc; border-radius: 6px; padding: 12px 16px; overflow: hidden; }
+  .op h3 { margin: 0 0 4px; } .op p { margin: 0 0 6px; } .tag, .note { color: #777; font-size: 12px; }
+  .f { outline: 2px solid #222; outline-offset: -1px; }
+  .src { background: #d9d9d9 !important; }               /* what the focused value is built from */
+  [data-f] { cursor: pointer; }
+  .go .new b, .go span.new { animation: vin .3s both .65s; }
+  @keyframes vin { from { opacity: 0; } }
+  .fly { position: fixed; z-index: 5; display: grid; place-items: center; background: #222; color: #fff; border-radius: 3px; font-size: 11px; pointer-events: none; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+  .track { display: flex; gap: 1px; align-items: center; justify-content: center; height: 22px; font-size: 11px; color: #666; }
+  .track i { width: 3px; height: 10px; background: #ccc; } .track i.done { background: #888; }
+  .track b { min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #222; color: #fff; display: grid; place-items: center; font-weight: 500; }
+  .track.win { gap: 6px; } .track.win span { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #aaa; display: grid; place-items: center; }
+  .track.win .done { background: #bbb; } .track.win em { font-style: normal; }
+
+  /* A: all 64 schedule words as a 4 x 16 grid; a to h as a 4 x 2 grid changing in place */
+  .wg { display: grid; grid-template-columns: 20px repeat(4, 70px); gap: 0 3px; }
+  .wg i { font-style: normal; color: #999; font-size: 9px; align-self: center; }
+  .wg span { height: 19.5px; display: grid; place-items: center; background: #fff; border: 1px solid #ddd; }
+  .wg .off { color: #ccc; background: none; }
+  .chips { display: flex; gap: 8px; height: 40px; align-items: center; }
+  .chip { background: #fff; border: 1px dashed #999; border-radius: 4px; padding: 4px 8px; }
+  .chip i, .rc i { font-style: normal; color: #888; margin-right: 6px; }
+  .reg.A { display: grid; grid-template: repeat(2, 84px) / repeat(4, 72px); gap: 8px; margin-top: 28px; }
+  .rc { position: relative; background: #fff; border: 1px solid #bbb; border-radius: 4px; }
+  .reg.A .rc { display: grid; place-items: center; align-content: center; gap: 3px; }
+  .reg.A .rc i { position: absolute; top: 3px; left: 6px; font-size: 12px; } .rc small { color: #999; font-size: 10px; }
+
+  /* B: the last 16 schedule words as a list; a to h as before and after columns joined by wires */
+  .win16 div { height: 18px; display: grid; grid-template-columns: 50px 80px 1fr; align-items: center; padding: 0 6px; }
+  .win16 i { font-style: normal; color: #888; } .win16 em { font-style: normal; color: #555; } .win16 .f { background: #fff; }
+  .ba { display: grid; grid-template-columns: 92px 128px 92px; height: 256px; position: relative; }
+  .ba .col { display: grid; grid-template-rows: repeat(8, 32px); }
+  .ba .rc { margin: 3px 0; display: flex; align-items: center; padding: 0 6px; }
+  .ba svg { width: 128px; height: 256px; } .ba line { stroke: #999; } .ba line.t { stroke: #222; stroke-dasharray: 3 2; }
+  .ba .chip { position: absolute; left: 106px; width: 100px; border-style: solid; }
+  .ba + .chips { height: 56px; justify-content: center; }
+
+  /* C: schedule and working words on one stage; the schedule strip doubles as the position indicator */
+  .C { display: grid; grid-template-columns: 70px 1fr; gap: 22px; height: 100%; }
+  .strip { display: grid; grid-template-rows: repeat(64, 4.5px); align-content: center; }
+  .strip i { background: #e2e2e2; border-top: 1px solid #f4f4f4; } .strip i.on { background: #999; } .strip i.src { background: #555 !important; } .strip i.f { background: #222; outline: none; }
+  .C .side { display: grid; align-content: center; gap: 4px; }
+  .C .rc { height: 28px; display: grid; grid-template-columns: 14px 72px 1fr; align-items: center; padding: 0 6px; }
+  .C .rc i { margin: 0; } .C .chips { height: 34px; }
+  .C .ptr { position: absolute; left: 72px; width: 18px; border-top: 1px solid #222; }
+
+  .chain .lnk { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 2px 0; border-top: 1px dashed #ddd; }
+  .chain small { color: #777; font-size: 11px; } .chain b { font-weight: 500; font-size: 12px; }
+  .chain .lnk[data-f] small { text-decoration: underline; }
+  .bits { font-size: 9px; margin-top: 6px; } .bits div { display: flex; justify-content: space-between; } .bits div:last-child { border-top: 1px solid #999; font-weight: bold; }
+
+  .ctl { display: grid; gap: 10px; justify-items: center; font-variant-numeric: tabular-nums; }
+  .ctl progress { width: 300px; accent-color: #222; } .ctl div { display: flex; gap: 14px; align-items: center; }
+  .ctl button { padding: 8px 18px; border-radius: 999px; border: 1px solid #999; background: #fff; cursor: pointer; }
+  .ctl button.main { padding: 12px 28px; background: #222; color: #fff; font-size: 16px; }
+
+  /* prototype switcher: not part of the design */
+  #sw { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: #111; color: #fff;
+        border-radius: 999px; padding: 6px 10px; display: flex; gap: 10px; align-items: center; box-shadow: 0 4px 16px #0006; }
+  #sw button { background: none; border: 0; color: #fff; font-size: 16px; cursor: pointer; }
+</style>
+
+<header><span>AES</span><span>RSA</span><span>Diffie-Hellman</span><b>SHA-256</b><span>HTTPS</span><span>High level | <b>Low level</b></span></header>
+<main><nav id="rail"></nav><section id="canvas"></section></main>
+<div id="sw"><button id="prev">&larr;</button><span id="vlabel"></span><button id="next">&rarr;</button></div>
+
+<script>
+// --- SHA-256 of "abc", keeping every intermediate value (prototype shortcut: constants are generated, not typed) ---
+const rotr = (x, n) => ((x >>> n) | (x << (32 - n))) >>> 0;
+const s0 = x => (rotr(x, 7) ^ rotr(x, 18) ^ (x >>> 3)) >>> 0, s1 = x => (rotr(x, 17) ^ rotr(x, 19) ^ (x >>> 10)) >>> 0;
+const primes = []; for (let n = 2; primes.length < 64; n++) if (primes.every(p => n % p)) primes.push(n);
+const frac = x => ((x - Math.floor(x)) * 2 ** 32) >>> 0;
+const K = primes.map(p => frac(Math.cbrt(p))), H0 = primes.slice(0, 8).map(p => frac(Math.sqrt(p)));
+const W = [0x61626380, ...Array(14).fill(0), 0x18];
+for (let t = 16; t < 64; t++) W[t] = (W[t - 16] + s0(W[t - 15]) + W[t - 7] + s1(W[t - 2])) >>> 0;
+const ST = [H0], R = [];   // ST[t] = a..h before round t; R[t] = the pieces of round t
+for (let t = 0; t < 64; t++) { const [a, b, c, d, e, f, g, h] = ST[t];
+  const S1 = (rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25)) >>> 0, ch = ((e & f) ^ (~e & g)) >>> 0, T1 = (h + S1 + ch + K[t] + W[t]) >>> 0;
+  const S0 = (rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22)) >>> 0, maj = ((a & b) ^ (a & c) ^ (b & c)) >>> 0, T2 = (S0 + maj) >>> 0;
+  R[t] = { S1, ch, T1, S0, maj, T2 }; ST[t + 1] = [(T1 + T2) >>> 0, a, b, c, (d + T1) >>> 0, e, f, g]; }
+const h8 = n => n.toString(16).padStart(8, '0'), b32 = n => n.toString(2).padStart(32, '0');
+console.assert(ST[64].map((v, i) => h8((v + H0[i]) >>> 0)).join('').startsWith('ba7816bf8f01cfea'), 'SHA-256("abc") is wrong');
+
+const L = [...'abcdefgh'];
+const STEPS = [16, 17, 40].map(t => ({ k: 'w', t, group: 'Message schedule', name: `W[${t}]` }))
+  .concat([0, 1, 40].map(t => ({ k: 'r', t, group: 'Compression', name: `Round ${t}` })));
+const CAP = { w: 'Each new schedule word is the sum of four earlier words. Two of them are scrambled by rotations first.',
+              r: 'Six of the eight working words move down one place. Two are built fresh from this round\'s schedule word and constant: a and e.' };
+const VARIANTS = { A: 'Grid of 64 words, a to h change in place, tick track', B: 'Last 16 words, before and after columns with T1 and T2, windowed track', C: 'One stage: schedule strip beside a to h, strip is the track',
+  D: 'PICKED: A\'s grid and tick track, B\'s before and after round, T1 and T2 open on click' };
+
+const $ = id => document.getElementById(id);
+const canvas = $('canvas');
+let variant = VARIANTS[new URLSearchParams(location.search).get('variant')] ? new URLSearchParams(location.search).get('variant') : 'A';
+let s = 0, f = 'w', entered = -1;   // step, focused value ('w' in the schedule; a to h, T1 or T2 in a round), last step that played its motion
+const SRC = t => [t - 16, t - 15, t - 7, t - 2];
+// In a round drawn in place, the inputs have already moved down one: old e, f, g sit in f, g, h; old a, b, c sit in b, c, d.
+const srcAfter = k => ({ a: 'bcdfgh', e: 'fgh', T1: 'fgh', T2: 'bcd' })[f]?.includes(k) || (k !== 'a' && k !== 'e' && false);
+const srcBefore = k => ({ a: '', e: 'd', T1: 'efgh', T2: 'abc' })[f]?.includes(k) ?? L[L.indexOf(f) - 1] === k;
+const how = k => k === 'a' ? 'T1 + T2' : k === 'e' ? 'd + T1' : 'was ' + L[L.indexOf(k) - 1];
+const chips = t => `<div class="chips"><span class="chip ${'aeT1'.includes(f) && f !== 'T' ? 'src' : ''}"><i>W[${t}]</i>${h8(W[t])}</span><span class="chip ${'aeT1'.includes(f) ? 'src' : ''}"><i>K[${t}]</i>${h8(K[t])}</span></div>`;
+
+// --- the three stages ---
+function stageA({ k, t }) {
+  if (k === 'w') return `<div class="wg">${[...Array(16)].map((_, r) => `<i>${r * 4}</i>` + [0, 1, 2, 3].map(c => { const i = r * 4 + c;
+    return `<span class="${i === t ? 'f new' : SRC(t).includes(i) ? 'src' : i > t ? 'off' : ''}">${i > t ? '&middot;&middot;&middot;&middot;&middot;&middot;&middot;&middot;' : h8(W[i])}</span>`; }).join('')).join('')}</div>`;
+  return chips(t) + `<div class="reg A">${L.map((x, i) => `<div class="rc ${f === x ? 'f' : srcAfter(x) ? 'src' : ''} ${x === 'a' || x === 'e' ? 'new' : ''}" data-f="${x}" data-k="${x}"><i>${x}</i><b>${h8(ST[t + 1][i])}</b><small>${how(x)}</small></div>`).join('')}</div>`;
+}
+function stageB({ k, t }) {
+  if (k === 'w') { const role = { [t - 16]: '+', [t - 15]: '&sigma;0, then +', [t - 7]: '+', [t - 2]: '&sigma;1, then +' };
+    return `<div class="win16">${[...Array(16)].map((_, j) => { const i = t - 16 + j;
+      return `<div class="${role[i] ? 'src' : ''}"><i>W[${i}]</i><span>${h8(W[i])}</span><em>${role[i] || ''}</em></div>`; }).join('')}
+      <div class="f new"><i>W[${t}]</i><span class="new">${h8(W[t])}</span><em>= the sum</em></div></div>`; }
+  const y = i => 16 + 32 * i, col = (vals, after) => `<div class="col">${L.map((x, i) =>
+    `<div class="rc ${after ? (f === x ? 'f' : '') + (x === 'a' || x === 'e' ? ' new' : '') : srcBefore(x) ? 'src' : ''}" ${after ? `data-f="${x}"` : ''}><i>${x}</i><b>${h8(vals[i])}</b></div>`).join('')}</div>`;
+  const chip = (x, top) => `<span class="chip ${f === x ? 'f' : (f === 'a' || (f === 'e' && x === 'T1')) ? 'src' : ''}" data-f="${x}" style="top:${top}px"><i>${x}</i>${h8(R[t][x])}</span>`;
+  return `<div class="ba">${col(ST[t])}<svg>${[0, 1, 2, 4, 5, 6].map(i => `<line x1="0" y1="${y(i)}" x2="128" y2="${y(i + 1)}"/>`).join('')}
+    <line class="t" x1="0" y1="${y(3)}" x2="128" y2="${y(4)}"/><line class="t" x1="64" y1="216" x2="128" y2="${y(4)}"/><line class="t" x1="64" y1="216" x2="128" y2="${y(0)}"/>
+    <line class="t" x1="64" y1="16" x2="128" y2="${y(0)}"/><line class="t" x1="0" y1="${y(7)}" x2="64" y2="216"/></svg>${col(ST[t + 1], true)}
+    ${chip('T2', 2)}${chip('T1', 202)}</div>${chips(t)}`;
+}
+function stageC({ k, t }) {
+  const strip = `<div class="strip">${W.map((_, i) => `<i class="${i === t ? 'f' : k === 'w' && SRC(t).includes(i) ? 'src' : k === 'r' || i < t ? 'on' : ''}"></i>`).join('')}</div>`;
+  const ptr = `<div class="ptr" style="top:${12 + 2 + t * 4.5}px"></div>`;
+  const side = k === 'w'
+    ? [...SRC(t).map(i => `<div class="rc src" style="grid-template-columns:50px 1fr"><i>W[${i}]</i><b>${h8(W[i])}</b></div>`),
+       `<div class="rc f new" style="grid-template-columns:50px 1fr;margin-top:14px"><i>W[${t}]</i><b>${h8(W[t])}</b></div>`].join('')
+    : chips(t) + L.map((x, i) => `<div class="rc ${f === x ? 'f' : srcAfter(x) ? 'src' : ''} ${x === 'a' || x === 'e' ? 'new' : ''}" data-f="${x}" data-k="${x}"><i>${x}</i><b>${h8(ST[t + 1][i])}</b><small>${how(x)}</small></div>`).join('');
+  return `<div class="C">${strip}<div class="side reg">${side}</div></div>${ptr}`;
+}
+function track({ t }) {
+  if (variant === 'A' || variant === 'D') return `<div class="track">${W.map((_, i) => i === t ? `<b>${t}</b>` : `<i class="${i < t ? 'done' : ''}"></i>`).join('')}</div>`;
+  if (variant === 'C') return '<div class="track"></div>';   // C has no track: the strip on the stage shows the position
+  const near = [t - 2, t - 1, t, t + 1, t + 2].filter(i => i > 0 && i < 63);
+  return `<div class="track win"><span class="${t ? 'done' : ''}">0</span>${near[0] > 1 ? '<em>&hellip;</em>' : ''}${near.map(i => i === t ? `<b>${i}</b>` : `<span class="${i < t ? 'done' : ''}">${i}</span>`).join('')}${near.at(-1) < 62 ? '<em>&hellip;</em>' : ''}<span>63</span></div>`;
+}
+
+// --- the worked example in the panel: [label, value, focus it jumps to when clicked] ---
+function work() {
+  const { k, t } = STEPS[s];
+  if (k === 'w') { const x = W[t - 15];
+    return { who: `W[${t}]`, links: [[`W[${t - 16}]`, W[t - 16]], [`&sigma;0(W[${t - 15}])`, s0(x)], [`W[${t - 7}]`, W[t - 7]], [`&sigma;1(W[${t - 2}])`, s1(W[t - 2])], [`W[${t}] = sum, keep 32 bits`, W[t]]],
+      note: '&sigma;0(x) is x rotated right 7 &oplus; rotated right 18 &oplus; shifted right 3. &sigma;1 uses 17, 19 and 10.',
+      bits: [[`W[${t - 15}] rotated 7`, rotr(x, 7)], ['rotated 18', rotr(x, 18)], ['shifted 3', x >>> 3], ['&oplus; = &sigma;0', s0(x)]] }; }
+  const r = R[t], [a, b, c, d, e, ff, g, h] = ST[t], N = ST[t + 1];
+  const T1 = [['h', h], ['&Sigma;1(e)', r.S1], ['Ch(e, f, g)', r.ch], [`K[${t}]`, K[t]], [`W[${t}]`, W[t]], ['T1 = sum, keep 32 bits', r.T1]];
+  const T2 = [['&Sigma;0(a)', r.S0], ['Maj(a, b, c)', r.maj], ['T2 = sum, keep 32 bits', r.T2]];
+  const t1n = '&Sigma;1 is e rotated right 6, 11 and 25, XORed. Ch: each bit of e chooses the bit of f (1) or g (0).', t2n = '&Sigma;0 is a rotated right 2, 13 and 22, XORed. Maj: each bit is what at least two of a, b, c agree on.';
+  const chB = [['e', e], ['f', ff], ['g', g], ['Ch', r.ch]], majB = [['a', a], ['b', b], ['c', c], ['Maj', r.maj]];
+  if (f === 'T1') return { who: 'T1', links: T1, note: t1n, bits: chB };
+  if (f === 'T2') return { who: 'T2', links: T2, note: t2n, bits: majB };
+  if (f === 'a') return variant === 'A' ? { who: 'New a', links: [...T1, ...T2, ['new a = T1 + T2', N[0]]], note: '' }
+    : { who: 'New a', links: [['T1', r.T1, 'T1'], ['T2', r.T2, 'T2'], ['new a = T1 + T2', N[0]]], note: 'T1 mixes in the message and the constant. T2 mixes a, b and c. Click either to open it.' };
+  if (f === 'e') return { who: 'New e', links: [['d', d], ['T1', r.T1, variant === 'A' ? undefined : 'T1'], ['new e = d + T1', N[4]]], note: 'The same T1 feeds both a and e.' };
+  const p = L[L.indexOf(f) - 1];
+  return { who: `New ${f}`, links: [[`old ${p}`, ST[t][L.indexOf(p)]], [`new ${f}`, N[L.indexOf(f)]]], note: 'No arithmetic: the word moves down one place.' };
+}
+function panel() {
+  const w = work(), o = STEPS[s];
+  return `<h3>${o.name}</h3><p>${CAP[o.k]}</p><div class="tag">${w.who}${o.k === 'r' ? ' (click another)' : ''}</div>
+    <div class="chain">${w.links.map(([t, v, to]) => `<div class="lnk" ${to ? `data-f="${to}"` : ''}><small>${t}</small><b>${h8(v)}</b></div>`).join('')}</div>
+    <p class="note" style="margin:6px 0 0">${w.note}</p>
+    ${variant === 'C' && w.bits ? `<div class="bits">${w.bits.map(([t, v]) => `<div><span>${t}</span><span>${b32(v)}</span></div>`).join('')}</div>` : ''}`;
+}
+
+// A small dark copy of `from` travels to `to`: the result leaves the worked example and lands on the stage.
+function fly(from, to) {
+  const a = from.getBoundingClientRect(), b = to.getBoundingClientRect(), g = document.createElement('div');
+  g.className = 'fly'; g.textContent = from.textContent;
+  g.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`; document.body.append(g);
+  const end = `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px)`;
+  g.animate([{ transform: 'none', opacity: 1 }, { transform: end, opacity: 1, offset: .85 }, { transform: end, opacity: 0 }],
+    { duration: 700, easing: 'ease-in-out', fill: 'both' }).onfinish = () => g.remove();
+}
+function animate() {
+  document.querySelectorAll('.fly').forEach(x => x.remove());
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  $('stage').classList.add('go');
+  const last = document.querySelector('#panel .lnk:last-child b'), to = document.querySelector('#stage .f');
+  if (last && to) fly(last, to);
+  // A and C: the six words that only move slide in from the slot above them.
+  const cells = Object.fromEntries([...document.querySelectorAll('#stage .reg [data-k]')].map(el => [el.dataset.k, el]));
+  for (const k of 'bcdfgh') { const el = cells[k], from = cells[L[L.indexOf(k) - 1]]; if (!el) continue;
+    const a = from.getBoundingClientRect(), b = el.getBoundingClientRect();
+    el.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 500, easing: 'ease-in-out' }); }
+}
+
+function draw() {
+  const o = STEPS[s];
+  $('top').innerHTML = track(o);
+  $('stage').className = ''; $('stage').innerHTML = ({ A: stageA, B: stageB, C: stageC, D: o => (o.k === 'w' ? stageA : stageB)(o) })[variant](o);
+  $('panel').innerHTML = panel();
+  if (entered !== s) animate(); entered = s;
+  $('count').textContent = `${s + 1} of ${STEPS.length}`; $('prog').value = s;
+  $('rail').innerHTML = STEPS.map((x, k) => `${k === 0 || STEPS[k - 1].group !== x.group ? `<h5>${x.group}</h5>` : ''}<div class="${k === s ? 'on' : ''}" data-s="${k}">${x.name}</div>`).join('');
+  $('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
+}
+function setVariant(d) {
+  const keys = Object.keys(VARIANTS);
+  variant = keys[(keys.indexOf(variant) + d + keys.length) % keys.length];
+  try { history.replaceState(null, '', '?variant=' + variant); } catch {} // some previews forbid URL changes
+  if (variant === 'A' && f[0] === 'T') f = 'a';   // A has no T1 or T2 to focus
+  entered = -1; draw();
+}
+const go = n => { s = Math.max(0, Math.min(STEPS.length - 1, n)); f = STEPS[s].k === 'w' ? 'w' : 'a'; draw(); };
+
+canvas.innerHTML = `<div class="F"><div class="wide" id="top"></div><div id="stage"></div><div class="op" id="panel"></div>
+  <div class="wide ctl"><div><span id="count"></span><progress id="prog" max="${STEPS.length - 1}"></progress></div>
+  <div><button data-act="-1">&laquo; Back</button><button data-act="1" class="main">Step &raquo;</button><button data-act="0">Reset</button></div></div></div>`;
+$('prev').onclick = () => setVariant(-1); $('next').onclick = () => setVariant(1);
+$('rail').onclick = e => e.target.dataset.s && go(+e.target.dataset.s);
+canvas.onclick = e => {
+  const a = e.target.dataset.act; if (a) return go(a === '0' ? 0 : s + +a);
+  const c = e.target.closest('[data-f]'); if (c) { f = c.dataset.f; draw(); }
+};
+document.onkeydown = e => { if (e.key === 'ArrowLeft') setVariant(-1); if (e.key === 'ArrowRight') setVariant(1); if (e.key === ' ') { e.preventDefault(); go(s + 1); } };
+setVariant(0);
+</script>
